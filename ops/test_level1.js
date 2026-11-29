@@ -198,13 +198,15 @@ ok(r[1].json.caption === 'Lovely dress\nWhatsApp: +84 855 555 490' && !/K13\d/.t
 
 console.log('Kho CATHIE (CT): chỉ bài tường');
 const ctCell = (s, cap, uri) => ({ values: [{ formattedValue: s }, { formattedValue: cap }, uri ? { formattedValue: 'ca_content ' + s, chipRuns: [{ chip: { richLinkProperties: { uri } } }] } : {}] });
-const ctJson = { sheets: [{ data: [{ rowData: [ctCell('1', 'Cathie 1\nWhatsApp / Phone: +84 855 555 229\n👉 https://wa.me/84855555229', 'https://drive.google.com/drive/folders/CT1'),
+const ctJson = { sheets: [{ properties: { title: 'Dung' }, data: [{ rowData: [ctCell('1', 'Dung 1\n📲 WhatsApp +84 949998420', 'https://drive.google.com/file/d/DGF1/view?usp=drive_link')] }] }, { properties: { title: 'CATHIE' }, data: [{ rowData: [ctCell('1', 'Cathie 1\nWhatsApp / Phone: +84 855 555 229\n👉 https://wa.me/84855555229', 'https://drive.google.com/drive/folders/CT1'),
   ctCell('2', 'Cathie 2', 'https://drive.google.com/drive/folders/CT2'), ctCell('17', 'Halloween 🎃', 'https://drive.google.com/drive/folders/CT17'), ctCell('3', 'Cathie 3', '')] }] }] };
-const rCT = run(g, { nodes: { ...base, 'Đọc content KE': { values: [] }, 'Đọc content CATHIE': ctJson } })[0].json;
-const ctUse = rCT.rows.filter(x => /\(CT\d+\)/.test(x[5]));
-ok(ctUse.length === 2 && ctUse.every(x => x[4] === 'đăng tường') && !rCT.rows.some(x => x[4] === 'đăng group' && /\(CT/.test(x[5])), 'kho CG trống → dùng CATHIE, chỉ xếp đăng tường (CT1, CT2)');
+const rCT = run(g, { nodes: { ...base, 'Đọc content KE': { values: [] }, 'Đọc content tường KE': ctJson } })[0].json;
+const ctUse = rCT.rows.filter(x => /\(CT\d+\)/.test(x[5])); console.log('    ' + rCT.rows.filter(x => /đăng/.test(x[4])).map(x => x[5]).join(' | '));
+ok(ctUse.length === 2 && rCT.rows.some(x => x[4] === 'đăng tường' && /\(DG1\)/.test(x[5])) && ctUse.every(x => x[4] === 'đăng tường') && !rCT.rows.some(x => x[4] === 'đăng group' && /\(CT/.test(x[5])), 'kho CG trống → dùng CATHIE, chỉ xếp đăng tường (CT1, CT2)');
 ok(!rCT.rows.some(x => /\(CT(17|3)\)/.test(x[5])), 'bỏ CT17 (Halloween) và bài CATHIE không có ảnh');
-const r3c = run(p3, { nodes: { 'Đọc Lịch SM': { values: [[tmrIso, '10:00', 'SM01', 'x', 'đăng tường', 'đăng tường K131 (CT1)', 'Có', 'Chờ', '', '']] }, 'Đọc content KE': { values: [] }, 'Đọc Pool Content SM': { values: [] }, 'Đọc content CATHIE': ctJson } });
+const r3d = run(p3, { nodes: { 'Đọc Lịch SM': { values: [[tmrIso, '10:00', 'SM01', 'x', 'đăng tường', 'đăng tường K140 (DG1)', 'Có', 'Chờ', '', '']] }, 'Đọc content KE': { values: [] }, 'Đọc Pool Content SM': { values: [] }, 'Đọc content tường KE': ctJson } });
+ok(r3d[0].json.fileId === 'DGF1' && /WhatsApp \+84 855 555 490/.test(r3d[0].json.caption), 'tab Dung (DG): link file lẻ → tải đúng file đó, đổi số WA sang 490');
+const r3c = run(p3, { nodes: { 'Đọc Lịch SM': { values: [[tmrIso, '10:00', 'SM01', 'x', 'đăng tường', 'đăng tường K131 (CT1)', 'Có', 'Chờ', '', '']] }, 'Đọc content KE': { values: [] }, 'Đọc Pool Content SM': { values: [] }, 'Đọc content tường KE': ctJson } });
 ok(r3c[0].json.folderId === 'CT1' && /Phone: \+84 855 555 490/.test(r3c[0].json.caption) && /wa\.me\/84855555490/.test(r3c[0].json.caption) && !/229/.test(r3c[0].json.caption),
   'gói bài CT: lấy folder từ chip, đổi số + link wa.me sang 490');
 

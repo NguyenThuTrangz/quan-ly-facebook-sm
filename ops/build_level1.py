@@ -837,156 +837,37 @@ nodes += [sched("Mỗi 10 phút", "*/10 * * * *", [-600, 160]),
 link(c, "Mỗi 10 phút", "Ping healthchecks"); link(c, "00:15 hằng ngày", "Xuất toàn bộ workflow"); link(c, "Xuất toàn bộ workflow", "Xoá bản sao lưu > 30 ngày")
 save("L1-07-heartbeat-sao-luu.json", "L1-07 Heartbeat + sao lưu", nodes, c, "Biết ngay khi n8n/máy chết; có bản sao lưu workflow mỗi đêm.")
 
-# ---------------------------------------------------------------- L1-08 báo cáo tiến độ thời gian thực (file Google Sheet riêng)
-# 30/11 người dùng chốt: tab Target + Workload để người dùng + agent dọc dùng; báo cáo tiến độ realtime sang 1 file mới, bố trí đơn giản.
-REPORT_SHEET = "17rPbf2GRoxiQklco6mhLQwiKxQAlcB1FIpMN_wasyNw"   # id file "SM – Tiến độ thời gian thực" (tạo 1 lần bằng L1-09)
-REPORT_API = "https://sheets.googleapis.com/v4/spreadsheets/" + REPORT_SHEET
+# ---------------------------------------------------------------- L1-08 điền dòng "Thực tế" tab Report (sheet chính)
+# 30/11 người dùng chốt: sếp tạo tab 'Report' (dòng 1 tiêu đề, dòng 2 KPI, dòng 3 Thực tế) → n8n điền B3:E3 = số tháng này,
+# 10 phút/lần. Chỉ ghi đúng 4 ô B3:E3; Mess/Inquiry/Order/Pieces (F–I) chưa có nguồn số → để trống cho người dùng.
+# (File riêng "SM – Tiến độ thời gian thực" 17rPbf2G… làm trước đó không dùng nữa.)
 prog_js = CONFIG_JS + r"""
-// Đọc Lịch SM + Nhật Ký SM + Tài khoản + Target + Workload (chỉ đọc) → 3 tab: Hôm nay / Tháng này / Sự cố
 const V = n => { try { return (($(n).first().json) || {}).values || []; } catch (e) { return []; } };
-const lich = V('Đọc Lịch SM'), nk = V('Đọc Nhật Ký SM'), acc = V('Đọc Tài khoản'), kpi = V('Đọc Target + Workload');
-const now = vnNow(), today = isoOf(now), hm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const nk = V('Đọc Nhật Ký SM'), head = (V('Đọc tiêu đề Report')[0] || []).map(x => String(x || '').trim());
 const num = x => { const n = +String(x == null ? '' : x).replace(/\./g, '').replace(',', '.'); return isFinite(n) ? n : 0; };
-const isoD = s => { const d = pDay(s); return d ? isoOf(d) : ''; };
-const nicks = acc.filter(r => /^SM\d+$/.test(String(r[0] || '').trim())).map(r => ({ id: String(r[0]).trim(), name: String(r[1] || '').trim() }));
-const pct = (a, b) => b > 0 ? Math.round(a * 100 / b) + '%' : '—';
-const pad = (rows, h, w) => { const out = rows.map(r => { const x = r.map(v => v == null ? '' : v); while (x.length < w) x.push(''); return x.slice(0, w); });
-  while (out.length < h) out.push(Array(w).fill('')); return out.slice(0, h); };
-const dmy = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? `${m[3]}/${m[2]}/${m[1]}` : s; };
-// ---- Hôm nay
-const L = lich.filter(r => isoD(r[0]) === today);
-const nkT = nk.filter(r => isoD(r[0]) === today);
-const sumNk = (rows, nick, type) => rows.filter(r => r[1] === nick && r[3] === type).reduce((s, r) => s + num(r[9]), 0);
-const done = r => /^(Done|Đã đăng)$/i.test(String(r[7] || '').trim()) || !!String(r[8] || '').trim();
-const bad = r => /^(Lỗi|Bỏ qua)$/i.test(String(r[7] || '').trim());
-const T = { plan: 0, ok: 0, bad: 0, left: 0, w: [0, 0], g: [0, 0], j: 0, kb: 0, cn: 0 };
-const todayRows = nicks.map(n => {
-  const rs = L.filter(r => r[2] === n.id).sort((a, b) => String(a[1]).localeCompare(String(b[1])));
-  const ok = rs.filter(done).length, bd = rs.filter(r => !done(r) && bad(r)).length, left = rs.length - ok - bd;
-  const w = rs.filter(r => r[4] === 'đăng tường'), g = rs.filter(r => r[4] === 'đăng group');
-  const nx = rs.find(r => !done(r) && !bad(r));
-  const j = sumNk(nkT, n.id, 'Join group'), kb = sumNk(nkT, n.id, 'Kết bạn'), cn = sumNk(nkT, n.id, 'Chấp nhận kết bạn');
-  Object.assign(T, { plan: T.plan + rs.length, ok: T.ok + ok, bad: T.bad + bd, left: T.left + left, j: T.j + j, kb: T.kb + kb, cn: T.cn + cn });
-  T.w = [T.w[0] + w.filter(done).length, T.w[1] + w.length]; T.g = [T.g[0] + g.filter(done).length, T.g[1] + g.length];
-  return [n.id, n.name, rs.length, ok, bd, left, pct(ok, rs.length), `${w.filter(done).length}/${w.length}`, `${g.filter(done).length}/${g.length}`, j, kb, cn,
-          nx ? `${nx[1]} ${nx[4]}` : (rs.length ? 'xong hết' : 'không có lịch')];
-});
-const mins = now.getHours() * 60 + now.getMinutes(), win = windowsVN(now);
-const cur = win.find(([a, b]) => mins >= a && mins <= b), nxt = win.find(([a]) => a > mins);
-const t2 = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
-const winTxt = cur ? `Đang trong khung "${cur[2]}" (đến ${t2(cur[1])})` : nxt ? `Ngoài giờ chạy · khung kế tiếp "${nxt[2]}" lúc ${t2(nxt[0])}` : 'Hết khung giờ chạy hôm nay';
-const incT = nkT.filter(r => r[8] === 'Không làm được').length;
-const sheetToday = pad([
-  [`TIẾN ĐỘ HÔM NAY · ${dmy(today)}`],
-  [`Cập nhật lúc ${hm(now)} (tự cập nhật 10 phút/lần) · ${winTxt}` + (incT ? ` · ⚠️ ${incT} việc không làm được (xem tab Sự cố)` : '')],
-  [],
-  ['Nick', 'Tên Facebook', 'Việc trong lịch', 'Đã xong', 'Lỗi / bỏ qua', 'Còn lại', '% xong', 'Bài tường', 'Bài group', 'Join group', 'Kết bạn đã gửi', 'Chấp nhận kết bạn', 'Việc kế tiếp'],
-  ...todayRows,
-  ['TỔNG', '', T.plan, T.ok, T.bad, T.left, pct(T.ok, T.plan), `${T.w[0]}/${T.w[1]}`, `${T.g[0]}/${T.g[1]}`, T.j, T.kb, T.cn, ''],
-], 20, 13);
-// ---- Tiến độ KPI: cùng bố cục bảng đầu tab Target + Workload (KPI ngày D–G, KPI tháng H–K), mỗi ô "đạt/KPI" + đèn màu
-// Đèn: tháng so với nhịp (KPI × ngày đã qua / số ngày tháng), ngày so với KPI ngày: 🟢 ≥ 100% · 🟡 ≥ 50% · 🔴 < 50%
-const ym = today.slice(0, 7), dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), dayN = now.getDate();
-const nkM = nk.filter(r => isoD(r[0]).slice(0, 7) === ym);
-const light = (a, need) => need <= 0 ? '' : a >= need ? '🟢' : a >= need / 2 ? '🟡' : '🔴';
-const actual = (rows, nick) => { const rs = rows.filter(r => r[1] === nick);
-  const post = re => rs.filter(r => r[3] === 'Đăng bài' && re(String(r[4] || ''))).reduce((s, r) => s + num(r[9]), 0);
-  return { w: post(e => !/^group/i.test(e)), j: sumNk(rs, nick, 'Join group'), kb: sumNk(rs, nick, 'Kết bạn'), g: post(e => /^group/i.test(e)) }; };
-const KEYS = ['w', 'j', 'kb', 'g'], LABEL = { w: 'Bài đăng trang cá nhân', j: 'Group đã join', kb: 'Kết bạn đã gửi', g: 'Bài đăng group' };
-const pace = dayN / dim;
-const cellD = (a, t) => t > 0 ? `${a}/${t} ${light(a, t)}` : `${a}`;
-const cellM = (a, t) => t > 0 ? `${a}/${t} · ${pct(a, t)} ${light(a, t * pace)}` : `${a}`;
-const S = { d: { w: [0, 0], j: [0, 0], kb: [0, 0], g: [0, 0] }, m: { w: [0, 0], j: [0, 0], kb: [0, 0], g: [0, 0] } };
-const per = nicks.map((n, i) => {
-  const k = kpi.find(r => String(r[0] || '').trim() === n.id) || [];
-  const td = { w: num(k[3]), j: num(k[4]), kb: num(k[5]), g: num(k[6]) }, tm = { w: num(k[7]), j: num(k[8]), kb: num(k[9]), g: num(k[10]) };
-  const ad = actual(nkT, n.id), am = actual(nkM, n.id);
-  for (const x of KEYS) { S.d[x][0] += ad[x]; S.d[x][1] += td[x]; S.m[x][0] += am[x]; S.m[x][1] += tm[x]; }
-  return { n, i, k, td, tm, ad, am };
-});
-const kpiRows = per.map(({ n, i, k, td, tm, ad, am }) => [i + 1, n.id, n.name, String(k[2] || ''), ...KEYS.map(x => cellD(ad[x], td[x])), ...KEYS.map(x => cellM(am[x], tm[x]))]);
-const sheetKpi = pad([
-  [`TIẾN ĐỘ KPI · ngày ${dmy(today)} · tháng ${ym.slice(5)}/${ym.slice(0, 4)}`],
-  [`Cập nhật lúc ${hm(now)} (10 phút/lần) · đã qua ${dayN}/${dim} ngày → đúng nhịp tháng ≈ ${Math.round(pace * 100)}% KPI · 🟢 đạt nhịp · 🟡 đạt ≥ 50% nhịp · 🔴 dưới 50% nhịp`],
-  ['', '', '', '', 'KPI HÔM NAY (đã làm / KPI ngày)', '', '', '', 'KPI THÁNG (đã làm / KPI tháng · %)', '', '', ''],
-  ['STT', 'Nick', 'Tên Facebook', 'Level nick', 'Bài đăng tường', 'Join group', 'Gửi kết bạn', 'Đăng group', 'Bài đăng tường', 'Join group', 'Gửi kết bạn', 'Đăng group'],
-  ...kpiRows,
-  ['TỔNG', '', '', '', ...KEYS.map(x => cellD(...S.d[x])), ...KEYS.map(x => cellM(...S.m[x]))],
-], 16, 12);
-// ---- Báo cáo nhanh: 1 ô chữ theo mẫu "BÁO CÁO TIẾN ĐỘ ĐĂNG BÀI GROUP - NHÁNH SMOCK" (tab Target + Workload cột T) để copy gửi nhóm
-const incToday = nkT.filter(r => r[8] === 'Không làm được').map(r => `- ${r[1]} ${r[3]}: ${String(r[5] || '').replace(/\s+/g, ' ').slice(0, 120)}`);
-const block = x => [`${LABEL[x]}:`, `- Tổng: ${S.m[x][0]}/${S.m[x][1]} (${pct(...S.m[x])}) ${light(S.m[x][0], S.m[x][1] * pace)}`,
-  ...per.map(p => `- ${p.n.id}: ${p.am[x]}/${p.tm[x]} (${pct(p.am[x], p.tm[x])}) ${light(p.am[x], p.tm[x] * pace)}`)].join('\n');
-const quick = [`BÁO CÁO TIẾN ĐỘ - NHÁNH SMOCK`, `Ngày ${dmy(today)} (cập nhật ${hm(now)}) · tháng ${ym.slice(5)}: đã qua ${dayN}/${dim} ngày`, '',
-  KEYS.map(block).join('\n-------\n'), '-------', 'NOTE phát sinh:', ...(incToday.length ? incToday : ['- Không có'])].join('\n');
-// ---- Sự cố 14 ngày (Nhật Ký SM trạng thái "Không làm được"), mới nhất trước
-const from = new Date(now); from.setDate(from.getDate() - 13); const fromIso = isoOf(from);
-const inc = nk.map((r, i) => ({ r, i })).filter(({ r }) => r[8] === 'Không làm được' && isoD(r[0]) >= fromIso)
-  .sort((a, b) => isoD(b.r[0]).localeCompare(isoD(a.r[0])) || b.i - a.i).slice(0, 50)
-  .map(({ r }) => [dmy(isoD(r[0])), r[1], r[3], String(r[5] || '').replace(/\s+/g, ' ').slice(0, 200)]);
-const sheetInc = pad([
-  ['SỰ CỐ 14 NGÀY QUA (việc "Không làm được")'],
-  [`Cập nhật lúc ${hm(now)} · ${inc.length} việc`],
-  [],
-  ['Ngày', 'Nick', 'Việc', 'Nội dung'],
-  ...(inc.length ? inc : [['', '', '', 'Không có sự cố']]),
-], 56, 4);
-// ---- Cấu trúc file: đảm bảo tab 'Tiến độ KPI' (đầu tiên) + 'Báo cáo nhanh'; bỏ tab cũ 'Tháng này' (đã gộp vào Tiến độ KPI)
-let meta = []; try { meta = (($('Đọc cấu trúc file').first().json || {}).sheets || []).map(s => s.properties); } catch (e) {}
-const has = t => meta.some(p => p.title === t), req = [];
-const fmt = (id, r0, r1, c0, c1, f, fields) => req.push({ repeatCell: { range: { sheetId: id, startRowIndex: r0, endRowIndex: r1, startColumnIndex: c0, endColumnIndex: c1 }, cell: { userEnteredFormat: f }, fields: 'userEnteredFormat(' + fields + ')' } });
-const width = (id, a, b, px) => req.push({ updateDimensionProperties: { range: { sheetId: id, dimension: 'COLUMNS', startIndex: a, endIndex: b }, properties: { pixelSize: px }, fields: 'pixelSize' } });
-if (meta.length && !has('Tiến độ KPI')) { const id = 101;
-  req.push({ addSheet: { properties: { sheetId: id, title: 'Tiến độ KPI', index: 0, gridProperties: { rowCount: 40, columnCount: 12, frozenRowCount: 4, frozenColumnCount: 3 } } } });
-  fmt(id, 0, 1, 0, 12, { textFormat: { bold: true, fontSize: 14 } }, 'textFormat');
-  fmt(id, 1, 2, 0, 12, { textFormat: { italic: true, foregroundColor: { red: 0.4, green: 0.4, blue: 0.4 } } }, 'textFormat');
-  req.push({ mergeCells: { range: { sheetId: id, startRowIndex: 2, endRowIndex: 3, startColumnIndex: 4, endColumnIndex: 8 }, mergeType: 'MERGE_ALL' } });
-  req.push({ mergeCells: { range: { sheetId: id, startRowIndex: 2, endRowIndex: 3, startColumnIndex: 8, endColumnIndex: 12 }, mergeType: 'MERGE_ALL' } });
-  fmt(id, 2, 3, 4, 8, { textFormat: { bold: true }, horizontalAlignment: 'CENTER', backgroundColor: { red: 0.85, green: 0.93, blue: 0.85 } }, 'textFormat,horizontalAlignment,backgroundColor');
-  fmt(id, 2, 3, 8, 12, { textFormat: { bold: true }, horizontalAlignment: 'CENTER', backgroundColor: { red: 0.85, green: 0.89, blue: 0.97 } }, 'textFormat,horizontalAlignment,backgroundColor');
-  fmt(id, 3, 4, 0, 12, { textFormat: { bold: true }, backgroundColor: { red: 0.9, green: 0.92, blue: 0.95 }, wrapStrategy: 'WRAP', horizontalAlignment: 'CENTER', verticalAlignment: 'MIDDLE' }, 'textFormat,backgroundColor,wrapStrategy,horizontalAlignment,verticalAlignment');
-  fmt(id, 4, 13, 3, 12, { horizontalAlignment: 'CENTER' }, 'horizontalAlignment');
-  fmt(id, 4, 13, 0, 1, { horizontalAlignment: 'CENTER' }, 'horizontalAlignment');
-  fmt(id, 12, 13, 0, 12, { textFormat: { bold: true }, backgroundColor: { red: 0.96, green: 0.96, blue: 0.96 } }, 'textFormat,backgroundColor');
-  width(id, 0, 1, 45); width(id, 1, 2, 60); width(id, 2, 3, 170); width(id, 3, 4, 70); width(id, 4, 8, 110); width(id, 8, 12, 150); }
-if (meta.length && !has('Báo cáo nhanh')) { const id = 102;
-  req.push({ addSheet: { properties: { sheetId: id, title: 'Báo cáo nhanh', index: 1, gridProperties: { rowCount: 5, columnCount: 2 } } } });
-  fmt(id, 0, 1, 0, 1, { wrapStrategy: 'WRAP', verticalAlignment: 'TOP' }, 'wrapStrategy,verticalAlignment'); width(id, 0, 1, 520); }
-for (const p of meta) if (p.title === 'Tháng này') req.push({ deleteSheet: { sheetId: p.sheetId } });
-const data = [{ range: "'Hôm nay'!A1:M20", values: sheetToday }, { range: "'Sự cố'!A1:D56", values: sheetInc }];
-if (has('Tiến độ KPI') || req.length) data.push({ range: "'Tiến độ KPI'!A1:L16", values: sheetKpi });
-if (has('Báo cáo nhanh') || req.length) data.push({ range: "'Báo cáo nhanh'!A1", values: [[quick]] });
-return [{ json: { requests: req, data } }];
+const ym = isoOf(vnNow()).slice(0, 7);
+const rs = nk.filter(r => { const d = pDay(r[0]); return d && isoOf(d).slice(0, 7) === ym && /^SM\d+$/.test(String(r[1] || '').trim()); });
+const sum = f => rs.filter(f).reduce((s, r) => s + num(r[9]), 0);
+const val = { 'Bài đăng TCN': sum(r => r[3] === 'Đăng bài' && !/^group/i.test(String(r[4] || ''))),
+              'Join Group': sum(r => r[3] === 'Join group'),
+              'Gửi kết bạn': sum(r => r[3] === 'Kết bạn'),
+              'Đăng bài Group': sum(r => r[3] === 'Đăng bài' && /^group/i.test(String(r[4] || ''))) };
+// Ghi theo tên cột ở dòng 1 (sếp có đổi thứ tự cột vẫn đúng); không thấy cột nào thì bỏ cột đó
+const data = [];
+head.forEach((h, i) => { if (h in val) data.push({ range: `'Report'!${String.fromCharCode(65 + i)}3`, values: [[val[h]]] }); });
+return [{ json: { data, val, month: ym } }];
 """
 nodes, c = [], {}
-nodes += [sched("Mỗi 10 phút", "*/10 * * * *", [-1120, 300], notes="Báo cáo tiến độ thời gian thực: đọc sheet chính (chỉ đọc), ghi đè file báo cáo riêng."),
-          gget("Đọc Lịch SM", "\"'Lịch SM'!A2:J5000\"", [-900, 300]),
-          gget("Đọc Nhật Ký SM", "\"'Nhật Ký SM'!A2:K8000\"", [-680, 300]),
-          gget("Đọc Tài khoản", "\"'Tài khoản'!A2:I20\"", [-460, 300]),
-          gget("Đọc Target + Workload", "\"'Target + Workload'!A4:K11\"", [-240, 300]),
-          node("Đọc cấu trúc file", "n8n-nodes-base.httpRequest", 4.2, {
-              "url": REPORT_API + "?fields=sheets.properties(sheetId,title,index)",
-              "authentication": "predefinedCredentialType", "nodeCredentialType": "googleSheetsOAuth2Api", "options": {}}, [-130, 460],
-              retryOnFail=True, maxTries=3, waitBetweenTries=3000),
-          code("Tính tiến độ", prog_js, [-20, 300], notes="Tab: Tiến độ KPI (bố cục bảng đầu Target + Workload, đạt/KPI + đèn), Báo cáo nhanh (chữ để copy), Hôm nay (theo Lịch SM), Sự cố 14 ngày. Ghi RAW để '1/2' không thành ngày. Tự thêm tab thiếu, bỏ tab cũ 'Tháng này'."),
-          iff("Cần sửa cấu trúc?", "{{ $json.requests.length > 0 }}", [90, 460]),
-          node("Sửa cấu trúc file", "n8n-nodes-base.httpRequest", 4.2, {
-              "method": "POST", "url": REPORT_API + ":batchUpdate",
-              "authentication": "predefinedCredentialType", "nodeCredentialType": "googleSheetsOAuth2Api",
-              "sendBody": True, "specifyBody": "json", "jsonBody": "={{ JSON.stringify({ requests: $('Tính tiến độ').first().json.requests }) }}",
-              "options": {}}, [200, 460], retryOnFail=True, maxTries=3, waitBetweenTries=3000),
-          node("Ghi file báo cáo", "n8n-nodes-base.httpRequest", 4.2, {
-              "method": "POST", "url": REPORT_API + "/values:batchUpdate",
-              "authentication": "predefinedCredentialType", "nodeCredentialType": "googleSheetsOAuth2Api",
-              "sendBody": True, "specifyBody": "json", "jsonBody": "={{ JSON.stringify({ valueInputOption: 'RAW', data: $('Tính tiến độ').first().json.data }) }}",
-              "options": {}}, [420, 300], retryOnFail=True, maxTries=3, waitBetweenTries=3000)]
-for a, b, o in [("Mỗi 10 phút", "Đọc Lịch SM", 0), ("Đọc Lịch SM", "Đọc Nhật Ký SM", 0), ("Đọc Nhật Ký SM", "Đọc Tài khoản", 0),
-                ("Đọc Tài khoản", "Đọc Target + Workload", 0), ("Đọc Target + Workload", "Đọc cấu trúc file", 0), ("Đọc cấu trúc file", "Tính tiến độ", 0),
-                ("Tính tiến độ", "Cần sửa cấu trúc?", 0), ("Cần sửa cấu trúc?", "Sửa cấu trúc file", 0), ("Cần sửa cấu trúc?", "Ghi file báo cáo", 1),
-                ("Sửa cấu trúc file", "Ghi file báo cáo", 0)]:
-    link(c, a, b, o)
+nodes += [sched("Mỗi 10 phút", "*/10 * * * *", [-680, 300], notes="Điền dòng Thực tế tab Report (số tháng này) từ Nhật Ký SM."),
+          gget("Đọc Nhật Ký SM", "\"'Nhật Ký SM'!A2:K8000\"", [-460, 300]),
+          gget("Đọc tiêu đề Report", "\"'Report'!A1:I1\"", [-240, 300]),
+          code("Tính số thực tế", prog_js, [-20, 300], notes="Tháng hiện tại, 8 nick SM: Bài đăng TCN, Join Group, Gửi kết bạn, Đăng bài Group = tổng cột J Nhật Ký SM."),
+          gpost("Ghi dòng Thực tế", "/values:batchUpdate", "{ valueInputOption: 'USER_ENTERED', data: $json.data }", [200, 300])]
+for a, b in [("Mỗi 10 phút", "Đọc Nhật Ký SM"), ("Đọc Nhật Ký SM", "Đọc tiêu đề Report"), ("Đọc tiêu đề Report", "Tính số thực tế"), ("Tính số thực tế", "Ghi dòng Thực tế")]:
+    link(c, a, b)
 save("L1-08-tien-do-realtime.json", "L1-08 Báo cáo tiến độ thời gian thực", nodes, c,
-     "File báo cáo riêng (REPORT_SHEET), 3 tab Hôm nay / Tháng này / Sự cố, cập nhật 10 phút/lần. Không ghi gì vào sheet chính.")
+     "Điền B3:E3 tab Report (dòng Thực tế) 10 phút/lần. Chỉ ghi 4 ô đó.")
+
 
 # ---------------------------------------------------------------- L1-09 tạo file báo cáo (chạy tay 1 lần)
 mk_body = {"properties": {"title": "SM – Tiến độ thời gian thực", "locale": "vi_VN", "timeZone": "Asia/Ho_Chi_Minh"},

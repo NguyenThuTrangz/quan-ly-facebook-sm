@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "2e07004d-656f-4235-8f74-95eb6559f193",
+      "id": "6d5f2ff0-e4c2-4d77-bbbd-323050ecbb13",
       "name": "Chỉ chạy tay",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -33,7 +33,7 @@
         "jsonBody": "{\"properties\": {\"title\": \"SM – Tiến độ thời gian thực\", \"locale\": \"vi_VN\", \"timeZone\": \"Asia/Ho_Chi_Minh\"}, \"sheets\": [{\"properties\": {\"title\": \"Hôm nay\", \"index\": 0, \"gridProperties\": {\"frozenRowCount\": 4, \"rowCount\": 80, \"columnCount\": 16}}}, {\"properties\": {\"title\": \"Tháng này\", \"index\": 1, \"gridProperties\": {\"frozenRowCount\": 4, \"rowCount\": 80, \"columnCount\": 16}}}, {\"properties\": {\"title\": \"Sự cố\", \"index\": 2, \"gridProperties\": {\"frozenRowCount\": 4, \"rowCount\": 80, \"columnCount\": 16}}}]}",
         "options": {}
       },
-      "id": "9fb21bb4-f406-4a49-b861-96290a5ebfe3",
+      "id": "f963ef89-02b6-4409-8a09-6563c9cc8ece",
       "name": "Tạo file",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -46,7 +46,7 @@
       "parameters": {
         "jsCode": "// Định dạng đơn giản: tiêu đề to + đậm, hàng tiêu đề cột đậm nền xám, độ rộng cột dễ đọc\nconst sh = $('Tạo file').first().json.sheets.map(s => s.properties);\nconst req = [];\nconst width = (id, a, b, px) => req.push({ updateDimensionProperties: { range: { sheetId: id, dimension: 'COLUMNS', startIndex: a, endIndex: b }, properties: { pixelSize: px }, fields: 'pixelSize' } });\nfor (const p of sh) {\n  const cols = p.title === 'Sự cố' ? 4 : p.title === 'Hôm nay' ? 13 : 16;\n  req.push({ repeatCell: { range: { sheetId: p.sheetId, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true, fontSize: 14 } } }, fields: 'userEnteredFormat.textFormat' } });\n  req.push({ repeatCell: { range: { sheetId: p.sheetId, startRowIndex: 1, endRowIndex: 2 }, cell: { userEnteredFormat: { textFormat: { italic: true, foregroundColor: { red: 0.4, green: 0.4, blue: 0.4 } } } }, fields: 'userEnteredFormat.textFormat' } });\n  req.push({ repeatCell: { range: { sheetId: p.sheetId, startRowIndex: 3, endRowIndex: 4, startColumnIndex: 0, endColumnIndex: cols },\n    cell: { userEnteredFormat: { textFormat: { bold: true }, backgroundColor: { red: 0.9, green: 0.92, blue: 0.95 }, wrapStrategy: 'WRAP', verticalAlignment: 'MIDDLE', horizontalAlignment: 'CENTER' } },\n    fields: 'userEnteredFormat(textFormat,backgroundColor,wrapStrategy,verticalAlignment,horizontalAlignment)' } });\n  if (p.title !== 'Sự cố') {\n    req.push({ repeatCell: { range: { sheetId: p.sheetId, startRowIndex: 4, endRowIndex: 13, startColumnIndex: 2, endColumnIndex: cols }, cell: { userEnteredFormat: { horizontalAlignment: 'CENTER' } }, fields: 'userEnteredFormat.horizontalAlignment' } });\n    req.push({ repeatCell: { range: { sheetId: p.sheetId, startRowIndex: 12, endRowIndex: 13, startColumnIndex: 0, endColumnIndex: cols }, cell: { userEnteredFormat: { textFormat: { bold: true }, backgroundColor: { red: 0.96, green: 0.96, blue: 0.96 } } }, fields: 'userEnteredFormat(textFormat,backgroundColor)' } });\n    width(p.sheetId, 0, 1, 70); width(p.sheetId, 1, 2, 190); width(p.sheetId, 2, cols, 95);\n    if (p.title === 'Hôm nay') width(p.sheetId, 12, 13, 200);\n  } else { width(p.sheetId, 0, 1, 95); width(p.sheetId, 1, 2, 70); width(p.sheetId, 2, 3, 150); width(p.sheetId, 3, 4, 700); }\n}\nreturn [{ json: { id: $('Tạo file').first().json.spreadsheetId, url: $('Tạo file').first().json.spreadsheetUrl, requests: req } }];"
       },
-      "id": "47cacb0d-8f2f-4bba-970d-4701ab73d43f",
+      "id": "3467fc45-ffab-4825-a848-fbf2bc3f3aae",
       "name": "Định dạng",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
@@ -66,7 +66,7 @@
         "jsonBody": "={{ JSON.stringify({ requests: $json.requests }) }}",
         "options": {}
       },
-      "id": "c6aa01f0-b9c6-4dc7-90d1-dfa5a6789633",
+      "id": "8e046ab3-44ad-473e-95e3-603b231ac500",
       "name": "Áp định dạng",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -86,7 +86,7 @@
         "jsonBody": "{\"role\": \"reader\", \"type\": \"anyone\"}",
         "options": {}
       },
-      "id": "57f56d6a-bb9b-4bbe-9059-29211ee0101a",
+      "id": "f6ac05ed-3790-428b-b62b-be5cdc6a669e",
       "name": "Ai có link đều xem được",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -100,7 +100,7 @@
       "parameters": {
         "inputSource": "passthrough"
       },
-      "id": "1556d0aa-1241-455e-a5f0-e69cae3d88f1",
+      "id": "8cb41991-6d9f-4b5e-a1fe-75abbfe3f723",
       "name": "Chạy tay (CLI)",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,

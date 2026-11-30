@@ -837,36 +837,75 @@ nodes += [sched("Mỗi 10 phút", "*/10 * * * *", [-600, 160]),
 link(c, "Mỗi 10 phút", "Ping healthchecks"); link(c, "00:15 hằng ngày", "Xuất toàn bộ workflow"); link(c, "Xuất toàn bộ workflow", "Xoá bản sao lưu > 30 ngày")
 save("L1-07-heartbeat-sao-luu.json", "L1-07 Heartbeat + sao lưu", nodes, c, "Biết ngay khi n8n/máy chết; có bản sao lưu workflow mỗi đêm.")
 
-# ---------------------------------------------------------------- L1-08 điền dòng "Thực tế" tab Report (sheet chính)
+# ---------------------------------------------------------------- L1-08 tab Report (sheet chính): dòng Thực tế + theo ngày + bằng chứng
 # 30/11 người dùng chốt: sếp tạo tab 'Report' (dòng 1 tiêu đề, dòng 2 KPI, dòng 3 Thực tế) → n8n điền B3:E3 = số tháng này,
-# 10 phút/lần. Chỉ ghi đúng 4 ô B3:E3; Mess/Inquiry/Order/Pieces (F–I) chưa có nguồn số → để trống cho người dùng.
-# (File riêng "SM – Tiến độ thời gian thực" 17rPbf2G… làm trước đó không dùng nữa.)
+# bên dưới (từ dòng 5): giờ cập nhật, bảng THEO NGÀY, bảng BẰNG CHỨNG 7 ngày (link bài / link group / link người đã gửi kết bạn).
+# Mess/Inquiry/Order/Pieces (F–I) chưa có nguồn số → để trống cho người dùng.
 prog_js = CONFIG_JS + r"""
 const V = n => { try { return (($(n).first().json) || {}).values || []; } catch (e) { return []; } };
 const nk = V('Đọc Nhật Ký SM'), head = (V('Đọc tiêu đề Report')[0] || []).map(x => String(x || '').trim());
+const lich = V('Đọc Lịch SM'), jg = V('Đọc Join Group SM'), af = V('Đọc Add Friend');
 const num = x => { const n = +String(x == null ? '' : x).replace(/\./g, '').replace(',', '.'); return isFinite(n) ? n : 0; };
-const ym = isoOf(vnNow()).slice(0, 7);
-const rs = nk.filter(r => { const d = pDay(r[0]); return d && isoOf(d).slice(0, 7) === ym && /^SM\d+$/.test(String(r[1] || '').trim()); });
-const sum = f => rs.filter(f).reduce((s, r) => s + num(r[9]), 0);
-const val = { 'Bài đăng TCN': sum(r => r[3] === 'Đăng bài' && !/^group/i.test(String(r[4] || ''))),
-              'Join Group': sum(r => r[3] === 'Join group'),
-              'Gửi kết bạn': sum(r => r[3] === 'Kết bạn'),
-              'Đăng bài Group': sum(r => r[3] === 'Đăng bài' && /^group/i.test(String(r[4] || ''))) };
-// Ghi theo tên cột ở dòng 1 (sếp có đổi thứ tự cột vẫn đúng); không thấy cột nào thì bỏ cột đó
+const now = vnNow(), today = isoOf(now), ym = today.slice(0, 7);
+const hm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+const dmy = s => `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}`;
+const all = nk.map(r => ({ r, d: (d => d ? isoOf(d) : '')(pDay(r[0])) })).filter(x => x.d && /^SM\d+$/.test(String(x.r[1] || '').trim()));
+const KIND = { 'Bài đăng TCN': r => r[3] === 'Đăng bài' && !/^group/i.test(String(r[4] || '')), 'Join Group': r => r[3] === 'Join group',
+               'Gửi kết bạn': r => r[3] === 'Kết bạn', 'Đăng bài Group': r => r[3] === 'Đăng bài' && /^group/i.test(String(r[4] || '')) };
+const COLS = Object.keys(KIND);
+const sum = (rows, k) => rows.filter(x => KIND[k](x.r)).reduce((s, x) => s + num(x.r[9]), 0);
+const month = all.filter(x => x.d.slice(0, 7) === ym);
+// ---- dòng 3 "Thực tế": ghi theo tên cột ở dòng 1 (sếp đổi thứ tự cột vẫn đúng)
 const data = [];
-head.forEach((h, i) => { if (h in val) data.push({ range: `'Report'!${String.fromCharCode(65 + i)}3`, values: [[val[h]]] }); });
-return [{ json: { data, val, month: ym } }];
+head.forEach((h, i) => { if (KIND[h]) data.push({ range: `'Report'!${String.fromCharCode(65 + i)}3`, values: [[sum(month, h)]] }); });
+// ---- THEO NGÀY (tháng này, mới nhất trước)
+const days = [...new Set(month.map(x => x.d))].sort().reverse();
+const byDay = days.map(d => { const rs = month.filter(x => x.d === d);
+  return [dmy(d), ...COLS.map(k => sum(rs, k)), [...new Set(rs.map(x => x.r[1]))].sort().join(', ')]; });
+// ---- BẰNG CHỨNG 7 ngày: mỗi việc đăng bài / join / kết bạn có số lượng > 0 → link kiểm được
+const urlOfK = {}; for (const r of lich) { const k = (/\b(K\d{3,})\b/.exec(r[5] || '') || [])[1]; if (k && /^https?:/.test(String(r[8] || ''))) urlOfK[k] = String(r[8]).trim(); }
+const jgBy = {}; for (const r of jg) jgBy[String(r[0] || '').trim()] = { name: String(r[1] || '').trim(), url: String(r[2] || '').trim() };
+const afBy = {}; for (const r of af) afBy[String(r[0] || '').trim()] = String(r[1] || '').trim();
+const from = new Date(now); from.setDate(from.getDate() - 6); const fromIso = isoOf(from);
+const nums = s => [...String(s || '').matchAll(/\d+/g)].map(m => m[0]);
+const proof = all.filter(x => x.d >= fromIso && COLS.some(k => KIND[k](x.r)) && num(x.r[9]) > 0).map(x => { const r = x.r;
+  const kind = COLS.find(k => KIND[k](r)); let links = [];
+  if (r[3] === 'Đăng bài') { const k = (/\b(K\d{3,})\b/.exec((r[5] || '') + ' ' + (r[7] || '')) || [])[1]; const u = (/(https?:\/\/\S+)/.exec((r[5] || '') + ' ' + (r[7] || '')) || [])[1];
+    links = [urlOfK[k] || u || ''].filter(Boolean); }
+  else if (r[3] === 'Join group') links = nums(r[4]).map(s => jgBy[s] && jgBy[s].url ? `${s} ${jgBy[s].name}: ${jgBy[s].url}` : '').filter(Boolean);
+  else if (r[3] === 'Kết bạn') links = nums((/kết bạn([^:]*)/i.exec(r[5] || '') || [])[1]).map(s => afBy[s] ? `${s}: ${afBy[s]}` : '').filter(Boolean);
+  return { d: x.d, row: [dmy(x.d), r[1], kind, num(r[9]), String(r[5] || '').replace(/\s+/g, ' ').slice(0, 160), links.join('\n') || '(chưa có link)'] }; })
+  .sort((a, b) => b.d.localeCompare(a.d)).map(x => x.row);
+const W = 7, rows = [
+  [`Cập nhật lúc ${hm} ngày ${dmy(today)} · n8n tự điền 10 phút/lần từ Nhật Ký SM (cấp 3 ghi ngay sau mỗi việc). Giờ này cũ hơn 30 phút nghĩa là n8n đang lỗi.`],
+  [],
+  [`THEO NGÀY · tháng ${ym.slice(5)}/${ym.slice(0, 4)} (cộng các ngày = dòng Thực tế)`],
+  ['Ngày', ...COLS, 'Nick có làm'],
+  ...(byDay.length ? byDay : [['Chưa có số liệu tháng này']]),
+  [],
+  ['BẰNG CHỨNG 7 NGÀY GẦN NHẤT (mỗi bài đăng / group đã join / lời mời kết bạn kèm link để kiểm)'],
+  ['Ngày', 'Nick', 'Việc', 'Số lượng', 'Nội dung (Nhật Ký SM)', 'Link kiểm chứng'],
+  ...(proof.length ? proof : [['Chưa có']]),
+];
+const out = rows.map(r => { const x = r.slice(0, W); while (x.length < W) x.push(''); return x; });
+while (out.length < 300) out.push(Array(W).fill(''));
+data.push({ range: "'Report'!A5:G304", values: out.slice(0, 300) });
+return [{ json: { data, n_days: byDay.length, n_proof: proof.length } }];
 """
 nodes, c = [], {}
-nodes += [sched("Mỗi 10 phút", "*/10 * * * *", [-680, 300], notes="Điền dòng Thực tế tab Report (số tháng này) từ Nhật Ký SM."),
-          gget("Đọc Nhật Ký SM", "\"'Nhật Ký SM'!A2:K8000\"", [-460, 300]),
-          gget("Đọc tiêu đề Report", "\"'Report'!A1:I1\"", [-240, 300]),
-          code("Tính số thực tế", prog_js, [-20, 300], notes="Tháng hiện tại, 8 nick SM: Bài đăng TCN, Join Group, Gửi kết bạn, Đăng bài Group = tổng cột J Nhật Ký SM."),
-          gpost("Ghi dòng Thực tế", "/values:batchUpdate", "{ valueInputOption: 'USER_ENTERED', data: $json.data }", [200, 300])]
-for a, b in [("Mỗi 10 phút", "Đọc Nhật Ký SM"), ("Đọc Nhật Ký SM", "Đọc tiêu đề Report"), ("Đọc tiêu đề Report", "Tính số thực tế"), ("Tính số thực tế", "Ghi dòng Thực tế")]:
+nodes += [sched("Mỗi 10 phút", "*/10 * * * *", [-900, 300], notes="Điền tab Report: dòng Thực tế (tháng này), bảng theo ngày, bảng bằng chứng 7 ngày."),
+          gget("Đọc Nhật Ký SM", "\"'Nhật Ký SM'!A2:K8000\"", [-680, 300]),
+          gget("Đọc tiêu đề Report", "\"'Report'!A1:I1\"", [-460, 300]),
+          gget("Đọc Lịch SM", "\"'Lịch SM'!A2:J5000\"", [-460, 460]),
+          gget("Đọc Join Group SM", "\"'Join Group SM'!A2:C500\"", [-240, 460]),
+          gget("Đọc Add Friend", "\"'Add Friend'!A2:D2000\"", [-240, 300]),
+          code("Tính số thực tế", prog_js, [-20, 300], notes="Chỉ ghi B3:E3 (theo tên cột dòng 1) và vùng A5:G304. Link bài = cột I Lịch SM theo mã Kxxx; link group = Join Group SM; link người = Add Friend."),
+          gpost("Ghi tab Report", "/values:batchUpdate", "{ valueInputOption: 'USER_ENTERED', data: $json.data }", [200, 300])]
+for a, b in [("Mỗi 10 phút", "Đọc Nhật Ký SM"), ("Đọc Nhật Ký SM", "Đọc tiêu đề Report"), ("Đọc tiêu đề Report", "Đọc Lịch SM"), ("Đọc Lịch SM", "Đọc Join Group SM"),
+             ("Đọc Join Group SM", "Đọc Add Friend"), ("Đọc Add Friend", "Tính số thực tế"), ("Tính số thực tế", "Ghi tab Report")]:
     link(c, a, b)
 save("L1-08-tien-do-realtime.json", "L1-08 Báo cáo tiến độ thời gian thực", nodes, c,
-     "Điền B3:E3 tab Report (dòng Thực tế) 10 phút/lần. Chỉ ghi 4 ô đó.")
+     "Tab Report: B3:E3 (Thực tế tháng này) + A5:G304 (theo ngày, bằng chứng 7 ngày). 10 phút/lần.")
 
 
 # ---------------------------------------------------------------- L1-09 tạo file báo cáo (chạy tay 1 lần)

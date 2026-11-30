@@ -38,6 +38,9 @@ Mọi kết quả đo (comment, inbox, số đọc bài, kiểm tra hiển thị
 - Lấy text group cho cấp 2: skill `lay-text-group`. Không tự chấm group dài dòng trong phiên.
 - Có gì bất thường giữa các cấp (gói bài thiếu, webhook DỰ PHÒNG, lịch không có) → báo người dùng 1 dòng, không tự sửa sheet.
 
+## Báo cáo tiến độ thời gian thực (từ 30/11/2026)
+File riêng **SM – Tiến độ thời gian thực** https://docs.google.com/spreadsheets/d/17rPbf2GRoxiQklco6mhLQwiKxQAlcB1FIpMN_wasyNw/edit (ai có link đều xem). n8n **L1-08** ghi đè 10 phút/lần 3 tab Hôm nay / Tháng này / Sự cố, đọc Lịch SM + Nhật Ký SM + Target + Workload (chỉ đọc). Tab **Target + Workload** từ nay dành cho người dùng + agent dọc → Claude không sửa. L1-09 = tạo file (đã chạy, không chạy lại).
+
 ## Lead Hunter (n8n, từ 2026-11-11)
 Workflow `n8n/smock-lead-hunter.json` (xem `n8n/README.md`) tìm bài công khai có người đang tìm xưởng smock, ghi vào tab **Lead Hunter** của sheet chính với trạng thái "Chờ duyệt". Người dùng nói "xử lý lead" → dùng skill **`tra-loi-lead`**: soạn câu trả lời, **chờ người dùng duyệt từng lead**, tối đa 5 câu trả lời/ngày, mỗi lead một nội dung riêng, tự giới thiệu đúng là K-Embroidery, ghi kết quả lên sheet + Radar.
 

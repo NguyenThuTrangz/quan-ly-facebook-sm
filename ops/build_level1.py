@@ -219,7 +219,8 @@ def link(conns, a, b, out=0):
 CLI_FROM = {  # trigger "Chạy tay (CLI)": `n8n execute --id <id>` chạy bù khi lịch tự động bị lỡ (mất mạng, tắt máy)
     "L1-02-sinh-lich.json": "05:20 bù (đến 11:20)", "L1-03-chuan-bi-goi-bai.json": "05:25 bù (đến 11:25)",
     "L1-04-bao-cao-ngay.json": "23:50 hằng ngày", "L1-05-kiem-hop-dong.json": "05:40 và 21:50",
-    "L1-06-cau-noi-cap-2.json": "06:30 kéo kết quả cấp 2"}
+    "L1-06-cau-noi-cap-2.json": "06:30 kéo kết quả cấp 2", "L1-08-tien-do-realtime.json": "Mỗi 10 phút",
+    "L1-09-tao-file-tien-do.json": "Chỉ chạy tay"}
 
 def save(fname, name, nodes, conns, notes):
     src = CLI_FROM.get(fname)
@@ -835,5 +836,152 @@ nodes += [sched("Mỗi 10 phút", "*/10 * * * *", [-600, 160]),
           node("Xoá bản sao lưu > 30 ngày", "n8n-nodes-base.executeCommand", 1, {"command": "powershell -NoProfile -Command \"Get-ChildItem 'C:/n8n-backup' -Directory | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } | Remove-Item -Recurse -Force\""}, [-160, 420])]
 link(c, "Mỗi 10 phút", "Ping healthchecks"); link(c, "00:15 hằng ngày", "Xuất toàn bộ workflow"); link(c, "Xuất toàn bộ workflow", "Xoá bản sao lưu > 30 ngày")
 save("L1-07-heartbeat-sao-luu.json", "L1-07 Heartbeat + sao lưu", nodes, c, "Biết ngay khi n8n/máy chết; có bản sao lưu workflow mỗi đêm.")
+
+# ---------------------------------------------------------------- L1-08 báo cáo tiến độ thời gian thực (file Google Sheet riêng)
+# 30/11 người dùng chốt: tab Target + Workload để người dùng + agent dọc dùng; báo cáo tiến độ realtime sang 1 file mới, bố trí đơn giản.
+REPORT_SHEET = "17rPbf2GRoxiQklco6mhLQwiKxQAlcB1FIpMN_wasyNw"   # id file "SM – Tiến độ thời gian thực" (tạo 1 lần bằng L1-09)
+REPORT_API = "https://sheets.googleapis.com/v4/spreadsheets/" + REPORT_SHEET
+prog_js = CONFIG_JS + r"""
+// Đọc Lịch SM + Nhật Ký SM + Tài khoản + Target + Workload (chỉ đọc) → 3 tab: Hôm nay / Tháng này / Sự cố
+const V = n => { try { return (($(n).first().json) || {}).values || []; } catch (e) { return []; } };
+const lich = V('Đọc Lịch SM'), nk = V('Đọc Nhật Ký SM'), acc = V('Đọc Tài khoản'), kpi = V('Đọc Target + Workload');
+const now = vnNow(), today = isoOf(now), hm = d => `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+const num = x => { const n = +String(x == null ? '' : x).replace(/\./g, '').replace(',', '.'); return isFinite(n) ? n : 0; };
+const isoD = s => { const d = pDay(s); return d ? isoOf(d) : ''; };
+const nicks = acc.filter(r => /^SM\d+$/.test(String(r[0] || '').trim())).map(r => ({ id: String(r[0]).trim(), name: String(r[1] || '').trim() }));
+const pct = (a, b) => b > 0 ? Math.round(a * 100 / b) + '%' : '—';
+const pad = (rows, h, w) => { const out = rows.map(r => { const x = r.map(v => v == null ? '' : v); while (x.length < w) x.push(''); return x.slice(0, w); });
+  while (out.length < h) out.push(Array(w).fill('')); return out.slice(0, h); };
+const dmy = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s); return m ? `${m[3]}/${m[2]}/${m[1]}` : s; };
+// ---- Hôm nay
+const L = lich.filter(r => isoD(r[0]) === today);
+const nkT = nk.filter(r => isoD(r[0]) === today);
+const sumNk = (rows, nick, type) => rows.filter(r => r[1] === nick && r[3] === type).reduce((s, r) => s + num(r[9]), 0);
+const done = r => /^(Done|Đã đăng)$/i.test(String(r[7] || '').trim()) || !!String(r[8] || '').trim();
+const bad = r => /^(Lỗi|Bỏ qua)$/i.test(String(r[7] || '').trim());
+const T = { plan: 0, ok: 0, bad: 0, left: 0, w: [0, 0], g: [0, 0], j: 0, kb: 0, cn: 0 };
+const todayRows = nicks.map(n => {
+  const rs = L.filter(r => r[2] === n.id).sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  const ok = rs.filter(done).length, bd = rs.filter(r => !done(r) && bad(r)).length, left = rs.length - ok - bd;
+  const w = rs.filter(r => r[4] === 'đăng tường'), g = rs.filter(r => r[4] === 'đăng group');
+  const nx = rs.find(r => !done(r) && !bad(r));
+  const j = sumNk(nkT, n.id, 'Join group'), kb = sumNk(nkT, n.id, 'Kết bạn'), cn = sumNk(nkT, n.id, 'Chấp nhận kết bạn');
+  Object.assign(T, { plan: T.plan + rs.length, ok: T.ok + ok, bad: T.bad + bd, left: T.left + left, j: T.j + j, kb: T.kb + kb, cn: T.cn + cn });
+  T.w = [T.w[0] + w.filter(done).length, T.w[1] + w.length]; T.g = [T.g[0] + g.filter(done).length, T.g[1] + g.length];
+  return [n.id, n.name, rs.length, ok, bd, left, pct(ok, rs.length), `${w.filter(done).length}/${w.length}`, `${g.filter(done).length}/${g.length}`, j, kb, cn,
+          nx ? `${nx[1]} ${nx[4]}` : (rs.length ? 'xong hết' : 'không có lịch')];
+});
+const mins = now.getHours() * 60 + now.getMinutes(), win = windowsVN(now);
+const cur = win.find(([a, b]) => mins >= a && mins <= b), nxt = win.find(([a]) => a > mins);
+const t2 = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+const winTxt = cur ? `Đang trong khung "${cur[2]}" (đến ${t2(cur[1])})` : nxt ? `Ngoài giờ chạy · khung kế tiếp "${nxt[2]}" lúc ${t2(nxt[0])}` : 'Hết khung giờ chạy hôm nay';
+const incT = nkT.filter(r => r[8] === 'Không làm được').length;
+const sheetToday = pad([
+  [`TIẾN ĐỘ HÔM NAY · ${dmy(today)}`],
+  [`Cập nhật lúc ${hm(now)} (tự cập nhật 10 phút/lần) · ${winTxt}` + (incT ? ` · ⚠️ ${incT} việc không làm được (xem tab Sự cố)` : '')],
+  [],
+  ['Nick', 'Tên Facebook', 'Việc trong lịch', 'Đã xong', 'Lỗi / bỏ qua', 'Còn lại', '% xong', 'Bài tường', 'Bài group', 'Join group', 'Kết bạn đã gửi', 'Chấp nhận kết bạn', 'Việc kế tiếp'],
+  ...todayRows,
+  ['TỔNG', '', T.plan, T.ok, T.bad, T.left, pct(T.ok, T.plan), `${T.w[0]}/${T.w[1]}`, `${T.g[0]}/${T.g[1]}`, T.j, T.kb, T.cn, ''],
+], 20, 13);
+// ---- Tháng này (so với target tab Target + Workload: H tường, I join, J kết bạn, K group / tháng)
+const ym = today.slice(0, 7), dim = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate(), dayN = now.getDate();
+const nkM = nk.filter(r => isoD(r[0]).slice(0, 7) === ym);
+const M = { w: 0, tw: 0, g: 0, tg: 0, j: 0, tj: 0, kb: 0, tkb: 0, cn: 0 };
+const monthRows = nicks.map(n => {
+  const k = kpi.find(r => String(r[0] || '').trim() === n.id) || [];
+  const rs = nkM.filter(r => r[1] === n.id);
+  const post = re => rs.filter(r => r[3] === 'Đăng bài' && re(String(r[4] || ''))).reduce((s, r) => s + num(r[9]), 0);
+  const w = post(e => !/^group/i.test(e)), g = post(e => /^group/i.test(e));
+  const j = sumNk(rs, n.id, 'Join group'), kb = sumNk(rs, n.id, 'Kết bạn'), cn = sumNk(rs, n.id, 'Chấp nhận kết bạn');
+  const tw = num(k[7]), tj = num(k[8]), tkb = num(k[9]), tg = num(k[10]);
+  Object.assign(M, { w: M.w + w, tw: M.tw + tw, g: M.g + g, tg: M.tg + tg, j: M.j + j, tj: M.tj + tj, kb: M.kb + kb, tkb: M.tkb + tkb, cn: M.cn + cn });
+  return [n.id, n.name, w, tw, pct(w, tw), g, tg, pct(g, tg), j, tj, pct(j, tj), kb, tkb, pct(kb, tkb), cn, new Set(rs.map(r => isoD(r[0]))).size];
+});
+const sheetMonth = pad([
+  [`TIẾN ĐỘ THÁNG ${ym.slice(5)}/${ym.slice(0, 4)} · so với target (tab Target + Workload)`],
+  [`Cập nhật lúc ${hm(now)} · đã qua ${dayN}/${dim} ngày → đúng nhịp là đạt khoảng ${Math.round(dayN * 100 / dim)}% target`],
+  [],
+  ['Nick', 'Tên Facebook', 'Bài tường', 'Target', '%', 'Bài group', 'Target', '%', 'Join group', 'Target', '%', 'Kết bạn đã gửi', 'Target', '%', 'Chấp nhận kết bạn', 'Số ngày hoạt động'],
+  ...monthRows,
+  ['TỔNG', '', M.w, M.tw, pct(M.w, M.tw), M.g, M.tg, pct(M.g, M.tg), M.j, M.tj, pct(M.j, M.tj), M.kb, M.tkb, pct(M.kb, M.tkb), M.cn, ''],
+], 20, 16);
+// ---- Sự cố 14 ngày (Nhật Ký SM trạng thái "Không làm được"), mới nhất trước
+const from = new Date(now); from.setDate(from.getDate() - 13); const fromIso = isoOf(from);
+const inc = nk.map((r, i) => ({ r, i })).filter(({ r }) => r[8] === 'Không làm được' && isoD(r[0]) >= fromIso)
+  .sort((a, b) => isoD(b.r[0]).localeCompare(isoD(a.r[0])) || b.i - a.i).slice(0, 50)
+  .map(({ r }) => [dmy(isoD(r[0])), r[1], r[3], String(r[5] || '').replace(/\s+/g, ' ').slice(0, 200)]);
+const sheetInc = pad([
+  ['SỰ CỐ 14 NGÀY QUA (việc "Không làm được")'],
+  [`Cập nhật lúc ${hm(now)} · ${inc.length} việc`],
+  [],
+  ['Ngày', 'Nick', 'Việc', 'Nội dung'],
+  ...(inc.length ? inc : [['', '', '', 'Không có sự cố']]),
+], 56, 4);
+return [{ json: { data: [
+  { range: "'Hôm nay'!A1:M20", values: sheetToday },
+  { range: "'Tháng này'!A1:P20", values: sheetMonth },
+  { range: "'Sự cố'!A1:D56", values: sheetInc }] } }];
+"""
+nodes, c = [], {}
+nodes += [sched("Mỗi 10 phút", "*/10 * * * *", [-1120, 300], notes="Báo cáo tiến độ thời gian thực: đọc sheet chính (chỉ đọc), ghi đè file báo cáo riêng."),
+          gget("Đọc Lịch SM", "\"'Lịch SM'!A2:J5000\"", [-900, 300]),
+          gget("Đọc Nhật Ký SM", "\"'Nhật Ký SM'!A2:K8000\"", [-680, 300]),
+          gget("Đọc Tài khoản", "\"'Tài khoản'!A2:I20\"", [-460, 300]),
+          gget("Đọc Target + Workload", "\"'Target + Workload'!A4:K11\"", [-240, 300]),
+          code("Tính tiến độ", prog_js, [-20, 300], notes="3 tab: Hôm nay (theo Lịch SM + Nhật Ký hôm nay), Tháng này (so với target), Sự cố 14 ngày. Ghi RAW để '1/2' không thành ngày."),
+          node("Ghi file báo cáo", "n8n-nodes-base.httpRequest", 4.2, {
+              "method": "POST", "url": REPORT_API + "/values:batchUpdate",
+              "authentication": "predefinedCredentialType", "nodeCredentialType": "googleSheetsOAuth2Api",
+              "sendBody": True, "specifyBody": "json", "jsonBody": "={{ JSON.stringify({ valueInputOption: 'RAW', data: $json.data }) }}",
+              "options": {}}, [200, 300], retryOnFail=True, maxTries=3, waitBetweenTries=3000)]
+for a, b in [("Mỗi 10 phút", "Đọc Lịch SM"), ("Đọc Lịch SM", "Đọc Nhật Ký SM"), ("Đọc Nhật Ký SM", "Đọc Tài khoản"),
+             ("Đọc Tài khoản", "Đọc Target + Workload"), ("Đọc Target + Workload", "Tính tiến độ"), ("Tính tiến độ", "Ghi file báo cáo")]:
+    link(c, a, b)
+save("L1-08-tien-do-realtime.json", "L1-08 Báo cáo tiến độ thời gian thực", nodes, c,
+     "File báo cáo riêng (REPORT_SHEET), 3 tab Hôm nay / Tháng này / Sự cố, cập nhật 10 phút/lần. Không ghi gì vào sheet chính.")
+
+# ---------------------------------------------------------------- L1-09 tạo file báo cáo (chạy tay 1 lần)
+mk_body = {"properties": {"title": "SM – Tiến độ thời gian thực", "locale": "vi_VN", "timeZone": "Asia/Ho_Chi_Minh"},
+           "sheets": [{"properties": {"title": t, "index": i, "gridProperties": {"frozenRowCount": 4, "rowCount": 80, "columnCount": 16}}}
+                      for i, t in enumerate(["Hôm nay", "Tháng này", "Sự cố"])]}
+fmt_js = r"""// Định dạng đơn giản: tiêu đề to + đậm, hàng tiêu đề cột đậm nền xám, độ rộng cột dễ đọc
+const sh = $('Tạo file').first().json.sheets.map(s => s.properties);
+const req = [];
+const width = (id, a, b, px) => req.push({ updateDimensionProperties: { range: { sheetId: id, dimension: 'COLUMNS', startIndex: a, endIndex: b }, properties: { pixelSize: px }, fields: 'pixelSize' } });
+for (const p of sh) {
+  const cols = p.title === 'Sự cố' ? 4 : p.title === 'Hôm nay' ? 13 : 16;
+  req.push({ repeatCell: { range: { sheetId: p.sheetId, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true, fontSize: 14 } } }, fields: 'userEnteredFormat.textFormat' } });
+  req.push({ repeatCell: { range: { sheetId: p.sheetId, startRowIndex: 1, endRowIndex: 2 }, cell: { userEnteredFormat: { textFormat: { italic: true, foregroundColor: { red: 0.4, green: 0.4, blue: 0.4 } } } }, fields: 'userEnteredFormat.textFormat' } });
+  req.push({ repeatCell: { range: { sheetId: p.sheetId, startRowIndex: 3, endRowIndex: 4, startColumnIndex: 0, endColumnIndex: cols },
+    cell: { userEnteredFormat: { textFormat: { bold: true }, backgroundColor: { red: 0.9, green: 0.92, blue: 0.95 }, wrapStrategy: 'WRAP', verticalAlignment: 'MIDDLE', horizontalAlignment: 'CENTER' } },
+    fields: 'userEnteredFormat(textFormat,backgroundColor,wrapStrategy,verticalAlignment,horizontalAlignment)' } });
+  if (p.title !== 'Sự cố') {
+    req.push({ repeatCell: { range: { sheetId: p.sheetId, startRowIndex: 4, endRowIndex: 13, startColumnIndex: 2, endColumnIndex: cols }, cell: { userEnteredFormat: { horizontalAlignment: 'CENTER' } }, fields: 'userEnteredFormat.horizontalAlignment' } });
+    req.push({ repeatCell: { range: { sheetId: p.sheetId, startRowIndex: 12, endRowIndex: 13, startColumnIndex: 0, endColumnIndex: cols }, cell: { userEnteredFormat: { textFormat: { bold: true }, backgroundColor: { red: 0.96, green: 0.96, blue: 0.96 } } }, fields: 'userEnteredFormat(textFormat,backgroundColor)' } });
+    width(p.sheetId, 0, 1, 70); width(p.sheetId, 1, 2, 190); width(p.sheetId, 2, cols, 95);
+    if (p.title === 'Hôm nay') width(p.sheetId, 12, 13, 200);
+  } else { width(p.sheetId, 0, 1, 95); width(p.sheetId, 1, 2, 70); width(p.sheetId, 2, 3, 150); width(p.sheetId, 3, 4, 700); }
+}
+return [{ json: { id: $('Tạo file').first().json.spreadsheetId, url: $('Tạo file').first().json.spreadsheetUrl, requests: req } }];"""
+nodes, c = [], {}
+nodes += [sched("Chỉ chạy tay", "0 0 1 1 *", [-900, 300], notes="Chạy 1 lần bằng CLI để tạo file báo cáo; workflow để TẮT."),
+          node("Tạo file", "n8n-nodes-base.httpRequest", 4.2, {
+              "method": "POST", "url": "https://sheets.googleapis.com/v4/spreadsheets",
+              "authentication": "predefinedCredentialType", "nodeCredentialType": "googleSheetsOAuth2Api",
+              "sendBody": True, "specifyBody": "json", "jsonBody": json.dumps(mk_body, ensure_ascii=False), "options": {}}, [-680, 300]),
+          code("Định dạng", fmt_js, [-460, 300]),
+          node("Áp định dạng", "n8n-nodes-base.httpRequest", 4.2, {
+              "method": "POST", "url": "=https://sheets.googleapis.com/v4/spreadsheets/{{ $json.id }}:batchUpdate",
+              "authentication": "predefinedCredentialType", "nodeCredentialType": "googleSheetsOAuth2Api",
+              "sendBody": True, "specifyBody": "json", "jsonBody": "={{ JSON.stringify({ requests: $json.requests }) }}", "options": {}}, [-240, 300]),
+          node("Ai có link đều xem được", "n8n-nodes-base.httpRequest", 4.2, {
+              "method": "POST", "url": "=https://www.googleapis.com/drive/v3/files/{{ $('Định dạng').first().json.id }}/permissions",
+              "authentication": "predefinedCredentialType", "nodeCredentialType": "googleSheetsOAuth2Api",
+              "sendBody": True, "specifyBody": "json", "jsonBody": "{\"role\": \"reader\", \"type\": \"anyone\"}", "options": {}}, [-20, 300],
+              notes="Giống sheet chính: ai có link đều xem được (không sửa).")]
+for a, b in [("Chỉ chạy tay", "Tạo file"), ("Tạo file", "Định dạng"), ("Định dạng", "Áp định dạng"), ("Áp định dạng", "Ai có link đều xem được")]:
+    link(c, a, b)
+save("L1-09-tao-file-tien-do.json", "L1-09 Tạo file báo cáo tiến độ (chạy 1 lần)", nodes, c, "Đã chạy thì không chạy lại (sẽ tạo file mới).")
 
 print("\n".join(sorted(p.name for p in OUT.glob("*.json"))))

@@ -855,9 +855,23 @@ const KIND = { 'Bài đăng TCN': r => r[3] === 'Đăng bài' && !/^group/i.test
 const COLS = Object.keys(KIND);
 const sum = (rows, k) => rows.filter(x => KIND[k](x.r)).reduce((s, x) => s + num(x.r[9]), 0);
 const month = all.filter(x => x.d.slice(0, 7) === ym);
-// ---- dòng 3 "Thực tế": ghi theo tên cột ở dòng 1 (sếp đổi thứ tự cột vẫn đúng)
+// ---- CÔNG THỨC (04/12 sếp yêu cầu "formula nhặt full dữ liệu từ đầu tháng"): tính thẳng trên Nhật Ký SM,
+// nên số tự nhảy ngay khi cấp 3 ghi 1 dòng log (không chờ n8n). n8n chỉ ghi lại công thức mỗi lượt (tự sửa nếu bị xoá).
+const NK = "'Nhật Ký SM'!", A = NK + '$A$2:$A', E = `LOWER(${NK}$E$2:$E)`, D = NK + '$D$2:$D';
+const dayOf = f => `IF(ISNUMBER(${A}),TEXT(${A},"${f}"),LEFT(${A},${f.length}))=TEXT(TODAY(),"${f}")`;
+const KF = { 'Bài đăng TCN': `(${D}="Đăng bài")*(LEFT(${E},5)<>"group")`, 'Join Group': `(${D}="Join group")`,
+             'Gửi kết bạn': `(${D}="Kết bạn")`, 'Đăng bài Group': `(${D}="Đăng bài")*(LEFT(${E},5)="group")` };
+// Sheet chính để locale Việt Nam → dấu phân cách đối số là ";" (dấu "," báo #ERROR!)
+const semi = f => f.replace(/,(?=(?:[^"]*"[^"]*")*[^"]*$)/g, ';');
+const fx = (k, per, nick) => semi(`=ARRAYFORMULA(SUM((${dayOf(per)})*${KF[k]}${nick ? `*(${NK}$B$2:$B="${nick}")` : ''}*IFERROR(VALUE(${NK}$J$2:$J),0)))`);
+// dòng 3 "Thực tế": tổng tháng, ghi theo tên cột ở dòng 1 (sếp đổi thứ tự cột vẫn đúng)
 const data = [];
-head.forEach((h, i) => { if (KIND[h]) data.push({ range: `'Report'!${String.fromCharCode(65 + i)}3`, values: [[sum(month, h)]] }); });
+head.forEach((h, i) => { if (KIND[h]) data.push({ range: `'Report'!${String.fromCharCode(65 + i)}3`, values: [[fx(h, 'yyyy-mm')]] }); });
+const nickIds = [...new Set(all.map(x => String(x.r[1]).trim()))].concat(['SM01', 'SM02', 'SM03', 'SM04', 'SM05', 'SM06', 'SM07', 'SM08'])
+  .filter((v, i, a) => a.indexOf(v) === i).sort().slice(0, 8);
+const perNick = nickIds.map((n, i) => [n, ...COLS.map(k => fx(k, 'yyyy-mm', n)), ...COLS.map(k => fx(k, 'yyyy-mm-dd', n))]);
+const colL = i => String.fromCharCode(66 + i);
+const totalRow = ['TỔNG', ...Array.from({ length: 8 }, (_, i) => `=SUM(${colL(i)}9:${colL(i)}${8 + perNick.length})`)];
 // ---- THEO NGÀY (tháng này, mới nhất trước)
 const days = [...new Set(month.map(x => x.d))].sort().reverse();
 const byDay = days.map(d => { const rs = month.filter(x => x.d === d);
@@ -876,8 +890,13 @@ const proof = all.filter(x => x.d >= fromIso && COLS.some(k => KIND[k](x.r)) && 
   else if (r[3] === 'Kết bạn') links = nums((/kết bạn([^:]*)/i.exec(r[5] || '') || [])[1]).map(s => afBy[s] ? `${s}: ${afBy[s]}` : '').filter(Boolean);
   return { d: x.d, row: [dmy(x.d), r[1], kind, num(r[9]), String(r[5] || '').replace(/\s+/g, ' ').slice(0, 160), links.join('\n') || '(chưa có link)'] }; })
   .sort((a, b) => b.d.localeCompare(a.d)).map(x => x.row);
-const W = 7, rows = [
-  [`Cập nhật lúc ${hm} ngày ${dmy(today)} · n8n tự điền 10 phút/lần từ Nhật Ký SM (cấp 3 ghi ngay sau mỗi việc). Giờ này cũ hơn 30 phút nghĩa là n8n đang lỗi.`],
+const W = 9, rows = [
+  [`Số ở dòng 3 và bảng THEO NICK là công thức trên Nhật Ký SM: nhảy ngay khi cấp 3 ghi xong 1 việc. Bảng theo ngày + bằng chứng do n8n điền, lần gần nhất ${hm} ${dmy(today)} (10 phút/lần).`],
+  [],
+  ['THEO NICK (công thức, từ đầu tháng và hôm nay)'],
+  ['Nick', ...COLS.map(k => `${k} · tháng`), ...COLS.map(k => `${k} · hôm nay`)],
+  ...perNick,
+  totalRow,
   [],
   [`THEO NGÀY · tháng ${ym.slice(5)}/${ym.slice(0, 4)} (cộng các ngày = dòng Thực tế)`],
   ['Ngày', ...COLS, 'Nick có làm'],
@@ -889,7 +908,7 @@ const W = 7, rows = [
 ];
 const out = rows.map(r => { const x = r.slice(0, W); while (x.length < W) x.push(''); return x; });
 while (out.length < 300) out.push(Array(W).fill(''));
-data.push({ range: "'Report'!A5:G304", values: out.slice(0, 300) });
+data.push({ range: "'Report'!A5:I304", values: out.slice(0, 300) });
 return [{ json: { data, n_days: byDay.length, n_proof: proof.length } }];
 """
 nodes, c = [], {}

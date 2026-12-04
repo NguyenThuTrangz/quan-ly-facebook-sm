@@ -46,10 +46,15 @@ try {
   const btn = t => `[...document.querySelectorAll('button')].find(b => b.textContent.trim().startsWith(${JSON.stringify(t)}))`;
   await until(`!!${btn('🎲')}`, 90000);
   await js(`${btn('🎲')}.click(), 1`);
-  const exportBtn = imgs.length > 1 ? 'Áp dụng cho cả' : 'Tải ảnh này';
+  // 04/12 người dùng: mẫu GHÉP nhiều ảnh trong 1 khung → mỗi ảnh xuất ra đều chứa cả bộ, đăng lên bị lặp → chỉ xuất 1 ảnh.
+  // Đếm số ô ảnh của mẫu: chạy renderSpec với danh sách ảnh bọc Proxy, đếm số lần lấy ảnh theo chỉ số.
+  const slots = await js(`(() => { const hit = new Set(); const px = new Proxy(PS.photos, { get(t, k) { if (/^\\d+$/.test(String(k))) hit.add(String(k)); return t[k]; } });
+    let n = 0; try { renderSpec(PS.spec, px, PS.assets, 0.2, false); } catch (e) {} return hit.size; })()`).catch(() => 1);
+  const exportBtn = imgs.length > 1 && slots <= 1 ? 'Áp dụng cho cả' : 'Tải ảnh này';
+  console.error(`mẫu có ${slots} ô ảnh → xuất ${exportBtn === 'Tải ảnh này' ? '1 ảnh' : imgs.length + ' ảnh'}`);
   await until(`!!${btn(exportBtn)}`, 60000); await sleep(800);
   await js(`${btn(exportBtn)}.click(), 1`);
-  await until(`document.querySelectorAll('a[download]').length >= ${imgs.length}`, 120000);
+  await until(`document.querySelectorAll('a[download]').length >= ${exportBtn === 'Tải ảnh này' ? 1 : imgs.length}`, 120000);
   // mỗi ảnh có thể có 2 thẻ a[download] cùng href → lấy theo href duy nhất
   const files = await js(`Promise.all([...new Map([...document.querySelectorAll('a[download]')].map(a => [a.href, a])).values()].map(async a => { const b = await (await fetch(a.href)).blob();
     const s = await new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.readAsDataURL(b); }); return { name: a.download, b64: s }; }))`);

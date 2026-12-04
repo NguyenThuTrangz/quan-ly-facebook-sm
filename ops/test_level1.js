@@ -41,7 +41,7 @@ const v = run(v1, { input: good, nodes: {} })[0].json;
 ok(run(dup, { input: { values: [['Mã log'], [v.ma_log]] }, nodes: { 'Kiểm tra dữ liệu': v } })[0].json.duplicate === true, 'Mã log đã có trong sheet → không ghi thêm');
 
 console.log('L1-02 sinh lịch');
-const w2 = W('L1-02-sinh-lich.json'), g = codeOf(w2, 'Sinh lịch');
+const w2 = W('L1-02-sinh-lich.json'), gShare = codeOf(w2, 'Sinh lịch'), g = gShare.replace("POST_MODE: 'share'", "POST_MODE: 'market'");   // test cũ chạy cách cũ; chế độ chia sẻ test riêng bên dưới
 const acc = [['SM01', 'Sophie Embroidery', 'Chrome', 'SM01', 'u', 'Hoạt động'], ['SM02', 'Marie Smocked', 'Chrome', 'SM02', 'u', 'Hoạt động'], ['SM03', 'Rosie Smocking', 'Edge', 'SM03', 'u', 'Hoạt động'], ['SM05', 'Olivia', 'Chrome', 'SM05', 'u', '']];
 const kpi = [['SM01', 'u', 2, 2, 3, 2, 2], ['SM02', 'u', 2, 2, 3, 2, 2], ['SM03', 'u', 2, 2, 3, 2, 2]];
 const jg = Array.from({ length: 10 }, (_, i) => [i + 1, 'G' + (i + 1), 'url', i < 4 ? 'đã join' : 'Chưa Join', i < 2 ? 'đã join' : 'Chưa Join', 'Chưa Join']);
@@ -180,6 +180,26 @@ const repCtx = ke => ({ nodes: { 'Đọc Nhật Ký SM': { values: [] }, 'Đọc
   'Đọc Tài khoản': { values: acc8 }, 'Đọc content KE': { values: ke }, 'Đọc Pool Content SM': { values: [] } } });
 const t4 = run(rep, repCtx(keN(30)))[0].json, t4b = run(rep, repCtx(keN(600)))[0].json;
 ok(/⚠️ Kho content: Ít 0,5 ngày.*Pool Content SM/.test(t4.text) && /📦 Kho content: Đầy.*hấp thụ/.test(t4b.text), 'L1-04 báo tồn kho: Ít có cảnh báo + việc cần làm, Đầy ghi chế độ hấp thụ');
+
+console.log('L1-02 chế độ chia sẻ (04/12): 3 khung VN, mỗi nick 1 bài tường + 10 group/khung');
+{
+  const accS = acc.concat([['SM04', 'Jenny', 'Chrome', 'SM04', 'u', 'Hoạt động - hạn chế group']]);
+  const jgS = Array.from({ length: 30 }, (_, i) => [i + 1, 'G' + (i + 1), 'url', i < 25 ? 'đã join' : '', i < 4 ? 'đã join' : '', '', i === 2 ? 'Loại (chết)' : 'B', '', i < 12 ? 'đã join' : '']);
+  const rS = run(gShare, { nodes: { ...base, 'Đọc Tài khoản': { values: accS }, 'Đọc Join Group SM': { values: jgS }, 'Đọc Lịch SM': { values: [] } } })[0].json;
+  const posts = rS.rows.filter(x => /^đăng tường/.test(x[4]));
+  const mins = x => +x[1].slice(0, 2) * 60 + +x[1].slice(3);
+  const slotOf = x => { const m = mins(x); return m >= 360 && m <= 500 ? 0 : m >= 540 && m <= 680 ? 1 : m >= 1140 && m <= 1340 ? 2 : -1; };
+  const byNick = {}; posts.forEach(x => (byNick[x[2]] = byNick[x[2]] || []).push(slotOf(x)));
+  ok(Object.values(byNick).every(v => v.length === 3 && [0, 1, 2].every(s => v.includes(s))), 'mỗi nick đúng 3 bài, mỗi khung 1 bài (06–08, 09–11, 19–22 giờ VN): ' + JSON.stringify(byNick));
+  ok(rS.rows.every(x => slotOf(x) >= 0), 'mọi việc nằm trong 3 khung giờ VN');
+  const sm1 = posts.filter(x => x[2] === 'SM01').map(x => (/→ group ([\d, ]+)/.exec(x[5]) || [])[1].split(', ').map(Number));
+  ok(sm1.every(gs => gs.length === 10 && !gs.includes(3)) && new Set(sm1.flat()).size > 10, 'SM01 (24 group dùng được): mỗi bài 10 group, bỏ group "Loại", 3 khung xoay group khác nhau');
+  const sm2 = posts.find(x => x[2] === 'SM02');
+  ok(/→ group 1, 2, 4|→ group/.test(sm2[5]) && /\+ \d+ group smock\/quần áo/.test(sm2[5]), 'nick chưa đủ 10 group → liệt kê group có + bảo cấp 3 chọn thêm cho đủ 10: ' + sm2[5]);
+  ok(posts.filter(x => x[2] === 'SM04').every(x => x[4] === 'đăng tường' && /không chia sẻ group/.test(x[5])), 'nick hạn chế group → chỉ đăng tường, không chia sẻ');
+  ok(posts.every(x => /\(remake (CG|CT|DG|KA)\d+\)/.test(x[5])), 'mỗi bài ghi nguồn remake (CGn/CTn…) để L1-03 gói ảnh gốc');
+  ok(rS.rows.some(x => x[2] === 'SM02' && /^join group/.test(x[5]) && x[5].split(',').length >= 3), 'nick < 10 group → join ít nhất 3 group/ngày');
+}
 
 console.log('L1-03 gói bài: thay mã bài vào caption');
 const w3 = W('L1-03-chuan-bi-goi-bai.json'), p3 = codeOf(w3, 'Chọn bài cần gói');

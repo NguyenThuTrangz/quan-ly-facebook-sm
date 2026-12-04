@@ -37,6 +37,13 @@ const CFG = {
   // ---- Trần cứng chống spam (chế độ nào cũng không vượt) ----
   MAX_GROUP_PER_NICK: 5,        // bài group/nick/ngày tối đa, dù cột G tab Target ghi cao hơn
   MAX_WALL_PER_NICK: 3,         // bài tường/nick/ngày tối đa (lưới an toàn nếu cột D gõ nhầm)
+  // 04/12 người dùng chốt cách đăng mới: 3 khung giờ VN cố định, MỖI NICK mỗi khung 1 bài tường (content remake: ảnh KE Studio +
+  // caption viết lại) rồi CHIA SẺ bài đó lên 10 group (phase 1: 5 group ngay sau khi đăng; phase 2: 5 group sau 3 phút ± 33 giây).
+  // 'market' = cách cũ (khung giờ thị trường, bài group đăng thẳng). Nick hạn chế group / đèn Đỏ → chỉ đăng tường, không chia sẻ.
+  POST_MODE: 'share',
+  SHARE_SLOTS: [['Sáng sớm', '06:00', '08:00'], ['Sáng', '09:00', '11:00'], ['Tối', '19:00', '22:00']],   // giờ VN
+  SHARE_GROUPS: 10,             // số group chia sẻ mỗi bài (2 phase × 5)
+  SHARE_MIN_JOIN: 10,           // nick có < ngần này group đã join → join ít nhất 3 group/ngày
   GROUP_RAMP_START: '',         // vd '2026-11-23' = tuần 1 của lộ trình 3→4→5; để trống = chỉ theo cột G (≤ MAX_GROUP_PER_NICK)
   GROUP_RAMP: [3, 4, 5],        // trần bài group/nick theo tuần thứ 1, 2, 3+ kể từ GROUP_RAMP_START
   // ---- Kiểm tồn kho content (L1-02 xếp bài, L1-06 gửi việc cấp 2, L1-04 báo cáo) ----
@@ -409,9 +416,14 @@ for (const n of nicks) {
     const joined = jg.filter(r => /đã join/i.test(r[col] || '')).map(r => +r[0]);
     if (joined.length) list.push(['tương tác group', `group ${joined[ri(0, joined.length - 1)]} tương tác ${pattern(ri(2, 3))}`]);
     // Group chưa join: mỗi nick bắt đầu ở vị trí khác nhau trong danh sách → các nick không cùng xin vào 1 group trong cùng ngày
-    const cand = jg.filter(r => (/chưa join/i.test(r[col] || '') || !String(r[col] || '').trim()) && (okGroup.size === 0 || okGroup.has(+r[0]))).map(r => +r[0]);
-    const off = cand.length ? (nicks.indexOf(n) * Math.max(1, q.join)) % cand.length : 0;
-    const toJoin = cand.slice(off).concat(cand.slice(0, off)).filter(g => !teamJoinToday.has(g)).slice(0, Math.max(0, q.join));
+    const share = CFG.POST_MODE === 'share';
+    // Chế độ chia sẻ: group dùng được = mọi group nick "đã join" trừ group bị đánh "Loại" ở cột Tier (không bó A/B vì cần 10 group/bài)
+    const notBad = r => !/^Loại/i.test(String(r[CFG.JG_TIER_COL] || '').trim());
+    P.shareGroups = shuffle(jg.filter(r => /đã join/i.test(r[col] || '') && notBad(r)).map(r => +r[0]));
+    const cand = jg.filter(r => (/chưa join/i.test(r[col] || '') || !String(r[col] || '').trim()) && (share ? notBad(r) : (okGroup.size === 0 || okGroup.has(+r[0])))).map(r => +r[0]);
+    const jq = share && P.shareGroups.length < CFG.SHARE_MIN_JOIN ? Math.max(q.join, 3) : q.join;
+    const off = cand.length ? (nicks.indexOf(n) * Math.max(1, jq)) % cand.length : 0;
+    const toJoin = cand.slice(off).concat(cand.slice(0, off)).filter(g => !teamJoinToday.has(g)).slice(0, Math.max(0, jq));
     toJoin.forEach(g => teamJoinToday.add(g));
     if (toJoin.length) list.push(['join group', `join group ${toJoin.join(', ')}`]);
     const rec = recent[n.id] || new Set();
@@ -427,7 +439,28 @@ for (const n of nicks) {
 }
 // Chia content cho bài đăng theo VÒNG giữa các nick (kho ít thì nick nào cũng có bài, không dồn hết cho SM01):
 // mỗi nick xếp hàng slot tường/group xen kẽ (tường trước), mỗi vòng mỗi nick lấy 1 slot
-for (const P of per) { const s = []; let w = P.wall, g = P.grp; while (w > 0 || g > 0) { if (w > 0) { s.push('wall'); w--; } if (g > 0) { s.push('group'); g--; } if (g > 0) { s.push('group'); g--; } } P.slots = s; }
+const SHARE = CFG.POST_MODE === 'share';
+if (SHARE) {
+  // Content remake: lấy lại content gốc có ảnh (CG, CT, DG, KA…), ưu tiên bài lâu chưa dùng nhất; được dùng lại vì cấp 3 làm lại
+  // ảnh bằng KE Studio + viết lại caption. Bỏ bài folder không có ảnh (lịch cũ ghi "Lỗi gói 0/0").
+  const ID_RE = /\b((?:CG|PC|CT|DG|KA)\d+)\b/g, lastUse = {}, bad = new Set();
+  for (const r of lich) { const dd = parseDay(r[0]); for (const m of lichText(r).matchAll(ID_RE)) { if (/Lỗi gói 0\/0/.test(r[9] || '')) bad.add(m[1]);
+    if (dd && (!lastUse[m[1]] || lastUse[m[1]] < dd)) lastUse[m[1]] = dd; } }
+  const src = buildPool(V('Đọc content KE'), V('Đọc Pool Content SM')).filter(x => hasImg(x) && !bad.has(x.id) && !/^PC/.test(x.id))
+    .map((x, i) => ({ x, i })).sort((a, b) => (+(lastUse[a.x.id] || 0)) - (+(lastUse[b.x.id] || 0)) || a.i - b.i).map(o => o.x);
+  let si = 0;
+  for (let s = 0; s < CFG.SHARE_SLOTS.length; s++) for (const P of shuffle([...per])) {
+    if (!src.length) break; const x = src[si++ % src.length]; const code = 'K' + (++maxK);
+    const can = !(P.n.noGroup || light[P.n.id] === 'Đỏ'); const G = P.shareGroups || [];
+    const pick = G.length ? [...new Set(G.slice((s * CFG.SHARE_GROUPS) % G.length).concat(G))].slice(0, CFG.SHARE_GROUPS) : [];
+    const more = CFG.SHARE_GROUPS - pick.length;
+    const txt = can ? `đăng tường + chia sẻ ${CFG.SHARE_GROUPS} group ${code} (remake ${x.id})` + (pick.length ? ` → group ${pick.join(', ')}` : '')
+        + (more > 0 ? ` + ${more} group smock/quần áo trẻ em khác trong danh sách chia sẻ` : '')
+      : `đăng tường ${code} (remake ${x.id}) · không chia sẻ group (nick hạn chế group)`;
+    P.list.push([can ? 'đăng tường + chia sẻ' : 'đăng tường', txt, 'post', s]);
+  }
+}
+for (const P of per) { const s = []; let w = P.wall, g = P.grp; while (!SHARE && (w > 0 || g > 0)) { if (w > 0) { s.push('wall'); w--; } if (g > 0) { s.push('group'); g--; } if (g > 0) { s.push('group'); g--; } } P.slots = s; }
 const maxSlots = Math.max(0, ...per.map(P => P.slots.length));
 for (let i = 0; i < maxSlots; i++) for (const P of shuffle([...per])) {
   const kind = P.slots[i]; if (!kind) continue;
@@ -439,8 +472,15 @@ for (let i = 0; i < maxSlots; i++) for (const P of shuffle([...per])) {
 }
 for (const P of per) {
   const n = P.n, list = P.list;
+  const lane = nicks.indexOf(n) % CFG.LANES;
+  if (SHARE) {   // mỗi khung 1 cụm: bài tường + chia sẻ đứng đầu cụm, việc nuôi nick rải đều 3 cụm
+    const k = CFG.SHARE_SLOTS.length, others = shuffle(list.filter(x => x[2] !== 'post'));
+    const blocks = Array.from({ length: k }, (_, i) => list.filter(x => x[2] === 'post' && x[3] === i));
+    others.forEach((x, i) => blocks[i % k].push(x)); blocks.forEach((b, i) => { if (b.length) tasks.push({ nick: n, lane, idx: i, items: b }); });
+    continue;
+  }
   // Chia cụm: mỗi bài group 1 cụm riêng (tối thiểu 2 cụm/nick), việc khác rải đều vào các cụm
-  const lane = nicks.indexOf(n) % CFG.LANES; const groups = list.filter(x => x[2] === 'group'); const others = shuffle(list.filter(x => x[2] !== 'group'));
+  const groups = list.filter(x => x[2] === 'group'); const others = shuffle(list.filter(x => x[2] !== 'group'));
   const k = Math.max(2, groups.length); const blocks = Array.from({ length: k }, (_, i) => (groups[i] ? [groups[i]] : []));
   others.forEach((x, i) => blocks[i % k].push(x)); blocks.forEach((b, i) => { shuffle(b); tasks.push({ nick: n, lane, idx: i, items: b }); });
 }
@@ -448,14 +488,15 @@ for (const P of per) {
 // bài group: cùng nick cách ≥ NICK_GROUP_GAP_MIN, cả đội cách ≥ TEAM_GROUP_GAP_MIN (tính chung mọi luồng)
 const toMin = s => +s.slice(0, 2) * 60 + +s.slice(3); const hhmm = m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 // Chỉ xếp việc trong các khung giờ thị trường (giờ VN của ngày d); ra ngoài khung → nhảy sang đầu khung kế tiếp
-const WIN = windowsVN(d);
+// Chế độ chia sẻ: 3 khung giờ VN cố định (CFG.SHARE_SLOTS)
+const WIN = SHARE ? CFG.SHARE_SLOTS.map(([nm, a, b]) => [toMin(a), toMin(b), nm]) : windowsVN(d);
 const snap = t => { for (const w of WIN) { if (t < w[0]) return w[0]; if (t <= w[1]) return t; } return Infinity; };
 const rows = []; const overflow = []; const groupTimes = []; const lastNickGroup = {};
 const fixGroup = (t, nick) => { t = Math.max(t, (lastNickGroup[nick] ?? -999) + CFG.NICK_GROUP_GAP_MIN);
   for (let k = 0; k < 500; k++) { t = snap(t); if (t === Infinity) return t; const c = groupTimes.find(g => Math.abs(t - g) < CFG.TEAM_GROUP_GAP_MIN); if (c === undefined) break; t = c + CFG.TEAM_GROUP_GAP_MIN; } return t; };
 // Rải cụm việc của mỗi nick qua các khung: cụm 1 → US tối (sáng VN), cụm 2 → US sáng (tối VN, giờ vàng), cụm 3 → UK/EU sáng, rồi lặp lại.
 // Khung nào đầy thì cụm còn lại dời sang khung sau; hết khung cuối → báo "không vừa giờ".
-const PAT = WIN.length === 3 ? [0, 2, 1] : WIN.map((_, i) => i);
+const PAT = WIN.length === 3 && !SHARE ? [0, 2, 1] : WIN.map((_, i) => i);
 for (let lane = 0; lane < CFG.LANES; lane++) {
   // Xếp vòng: cụm 1 của mọi nick trong luồng, rồi cụm 2... → 2 cụm liền nhau của cùng nick cách xa nhau
   const mine = tasks.filter(x => x.lane === lane); const ln = shuffle([...new Set(mine.map(x => x.nick.id))]);
@@ -467,13 +508,13 @@ for (let lane = 0; lane < CFG.LANES; lane++) {
     let t = WIN[w][0] + ri(0, 10);
     for (let bi = 0; bi < q.length; bi++) {
       const b = q[bi];
-      if (t > WIN[w][1] - 10) { carry = q.slice(bi); break; }
+      if (t > WIN[w][1] - 10) { if (SHARE) { for (const x of q.slice(bi)) for (const it of x.items) overflow.push(`${x.nick.id}: ${it[1]}`); break; } carry = q.slice(bi); break; }
       for (const it of b.items) {
         if (it[2] === 'group') t = fixGroup(t, b.nick.id);
         if (t === Infinity || t > WIN[w][1] + 20) { overflow.push(`${b.nick.id}: ${it[1]}`); continue; }
         if (it[2] === 'group') { groupTimes.push(t); lastNickGroup[b.nick.id] = t; }
         rows.push([dayVN, hhmm(t), b.nick.id, b.nick.name, it[0], it[1], 'Có', 'Chờ', '', `sinh bởi n8n L1-02 · luồng ${lane + 1} · ${WIN[w][2]}`]);
-        t += ri(CFG.TASK_GAP[0], CFG.TASK_GAP[1]);
+        t += ri(CFG.TASK_GAP[0], CFG.TASK_GAP[1]) + (it[2] === 'post' ? 10 : 0);   // đăng + 2 phase chia sẻ mất ~10 phút
       }
       t += ri(CFG.BLOCK_GAP[0], CFG.BLOCK_GAP[1]);
     }
@@ -538,7 +579,7 @@ lich.forEach((r, i) => {
     .replace(/(?:\+\s?84|\b84|\b0)(?:[ .\-]?\d){8,10}\b/g, CFG.WHATSAPP)
     .replace(/@@WA@@/g, 'wa.me/' + CFG.WHATSAPP.replace(/\D/g, '')).trim();
   const isFile = /\/file\/d\/|[?&]id=/.test(link) && !/folders\//.test(link);
-  out.push({ json: { row: i + 2, code, src: m[2], note: r[9] || '', caption: cap, folderId: f ? f[1] : null, fileId: isFile && f ? f[1] : null, dir: `${CFG.PACK_DIR}/${code}` } });
+  out.push({ json: { row: i + 2, code, src: m[2], note: r[9] || '', caption: cap, folderId: f ? f[1] : null, fileId: isFile && f ? f[1] : null, remake: /remake/i.test(r[5] || ''), dir: `${CFG.PACK_DIR}/${code}` } });
 });
 return out.length ? out : [{ json: { empty: true } }];"""
 caption_js = r"""const items = [];
@@ -594,13 +635,20 @@ for (const it of $input.all()) { const k = it.json.row; if (by[k]) by[k].saved++
 // Ghi kết quả vào cột J (Ghi chú) của chính dòng Lịch SM — cấp 3 đọc "Gói sẵn" là có thư mục anh-dang-bai/Kxxx
 const tag = b => (b.saved > 0 && b.saved === b.total ? 'Gói sẵn' : 'Lỗi gói') + ` ${b.saved}/${b.total} ảnh`;
 const data = Object.values(by).map(b => ({ range: `'Lịch SM'!J${b.row}`, values: [[(b.note ? b.note + ' · ' : '') + tag(b)]] }));
-return [{ json: { data, n: Object.keys(by).length } }];""", [860, 380]),
-          gpost("Ghi trạng thái gói", "/values:batchUpdate", "{ valueInputOption: 'USER_ENTERED', data: $json.data }", [1080, 380])]
+// Bài chế độ chia sẻ (lệnh có "remake") gói đủ ảnh → làm lại ảnh bằng KE Studio vào <gói>/remake (node kế tiếp)
+const rm = new Set($('Có bài?').all().filter(i => i.json.remake).map(i => i.json.row));
+const remake = Object.values(by).filter(b => rm.has(b.row) && b.saved > 0 && b.saved === b.total).map(b => b.code);
+return [{ json: { data, remake, n: Object.keys(by).length } }];""", [860, 380]),
+          gpost("Ghi trạng thái gói", "/values:batchUpdate", "{ valueInputOption: 'USER_ENTERED', data: $json.data }", [1080, 380]),
+          node("Làm lại ảnh bằng KE Studio", "n8n-nodes-base.executeCommand", 1, {
+              "command": "={{ ($('Gom kết quả theo bài').first().json.remake || []).map(c => 'node \"C:/claude remote/tools/ke-studio-remake.mjs\" \"C:/claude remote/anh-dang-bai/' + c + '\" \"C:/claude remote/anh-dang-bai/' + c + '/remake\"').join(' & ') || 'echo khong co bai can lam lai' }}",
+              "executeOnce": True}, [1300, 380], onError="continueRegularOutput",
+              notes="Mỗi gói bài chế độ chia sẻ: ảnh gốc → <gói>/remake/01.jpg… (KE Studio, Edge chạy ngầm, ~20 giây/gói). Lỗi thì cấp 3 tự chạy lại script.")]
 for a, b, o in [("22:00 hằng ngày", "Đọc Lịch SM", 0), ("05:25 bù (đến 11:25)", "Đọc Lịch SM", 0), ("Đọc Lịch SM", "Đọc Pool Content SM", 0), ("Đọc Pool Content SM", "Đọc content KE", 0),
                 ("Đọc content KE", "Đọc content tường KE", 0), ("Đọc content tường KE", "Chọn bài cần gói", 0), ("Chọn bài cần gói", "Có bài?", 0),
                 ("Có bài?", "Tạo thư mục gói", 0), ("Có bài?", "Liệt kê ảnh trong folder Drive", 0), ("Tạo thư mục gói", "Tạo caption.txt", 0), ("Tạo caption.txt", "Ghi caption.txt", 0),
                 ("Liệt kê ảnh trong folder Drive", "Tách từng ảnh", 0), ("Tách từng ảnh", "Tải ảnh JPG 2048px", 0), ("Tải ảnh JPG 2048px", "Lưu ảnh vào gói", 0),
-                ("Lưu ảnh vào gói", "Gom kết quả theo bài", 0), ("Gom kết quả theo bài", "Ghi trạng thái gói", 0)]:
+                ("Lưu ảnh vào gói", "Gom kết quả theo bài", 0), ("Gom kết quả theo bài", "Ghi trạng thái gói", 0), ("Ghi trạng thái gói", "Làm lại ảnh bằng KE Studio", 0)]:
     link(c, a, b, o)
 save("L1-03-chuan-bi-goi-bai.json", "L1-03 Chuẩn bị gói bài (caption + ảnh)", nodes, c,
      "Cấp 3 chỉ cần mở thư mục anh-dang-bai/Kxxx: có caption.txt và 01.jpg, 02.jpg…")

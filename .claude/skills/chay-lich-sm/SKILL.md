@@ -52,7 +52,24 @@ Có thể gửi 2–3 lệnh JS song song trong cùng 1 message (chạy tuần t
 
 **Kết bạn …**: link cột B tab Add Friend; Add friend (không có thì Follow). Báo "can't use this feature" → dừng kết bạn nick đó hôm nay.
 
-**Đăng tường / đăng group CGn**:
+**Đăng tường + chia sẻ 10 group Kxxx (remake CGn) → group a, b, …** (cách đăng từ 05/12, người dùng chốt 04/12):
+1. **Ảnh**: dùng `C:\claude remote\anh-dang-bai\Kxxx\remake\01.jpg…` (L1-03 đã làm lại bằng KE Studio). Chưa có thư mục `remake` → chạy `node "C:\claude remote\tools\ke-studio-remake.mjs" "C:\claude remote\anh-dang-bai\Kxxx" "C:\claude remote\anh-dang-bai\Kxxx\remake"` (~20 giây, không tốn token). **Không đăng ảnh gốc.**
+2. **Caption**: đọc `Kxxx\caption.txt` (caption gốc) rồi tự viết lại đúng lời dặn sau, lưu `Kxxx\caption-remake.txt`, đăng bản này:
+   > Dựa trên caption CG được cung cấp, viết lại thành caption tiếng Anh mới, không sao chép nguyên văn. Giữ bố cục đầy đủ như bài mẫu: tiêu đề nổi bật, nội dung tự nhiên, lợi ích/dịch vụ phù hợp, CTA, thông tin liên hệ và hashtag. Dùng WhatsApp **+84 855 555 490** và link **https://wa.me/84855555490**; MOQ **15 chiếc/mẫu**. Không tự thêm thông tin chưa có trong nguồn. Chỉ trả caption hoàn chỉnh.
+   Không ghi mã Kxxx vào caption.
+3. **Đăng tường** Công khai như mục "Đăng tường" bên dưới (bước 5), lấy link bài.
+4. **Chia sẻ phase 1 — ngay sau khi đăng**: trên bài vừa đăng bấm **Chia sẻ** (Share) → **Chia sẻ lên nhóm / Group** → chọn group → Đăng; lặp cho **5 group**. Không cần vào trang group.
+5. **Chờ 3 phút ± 33 giây** (ngẫu nhiên 147–213 giây; dùng `computer wait` hoặc làm việc khác của cùng nick), rồi **phase 2: chia sẻ thêm 5 group** cùng cách.
+6. Group lấy theo thứ tự STT trong lệnh (tên ở cột B tab Join Group SM). Lệnh có "+ n group smock/quần áo trẻ em khác" → chọn thêm trong danh sách nhóm của hộp thoại Chia sẻ, **chỉ group về smock / quần áo trẻ em / bán sỉ quần áo**, ghi tên vào log. Group không hiện trong hộp thoại (chưa duyệt, đã rời) → bỏ, lấy group kế tiếp.
+7. **Gặp cảnh báo FB** (confirm identity, can't use this feature, spam, "Bạn tạm thời bị chặn") → dừng chia sẻ của nick đó cả ngày, ghi Radar + log `Một phần`/`Không làm được` nêu rõ cảnh báo.
+8. **Ghi log 3 lệnh** (để báo cáo đếm đúng từng phần):
+   - tường: `ghi-log-webhook.ps1 SMxx "Đăng bài" "Tường cá nhân" "đăng tường Kxxx (remake CGn), n ảnh" "Xong" 1 -LichRow <dòng> -Url "<link bài>" -CheDo "Công khai"`
+   - phase 1: `ghi-log-webhook.ps1 SMxx "Đăng bài" "Group chia sẻ 1: 12, 15, …" "chia sẻ Kxxx lên 5 group: <tên các group>" "Xong" 5`
+   - phase 2: như phase 1 với "Group chia sẻ 2: …", J = số group chia sẻ thành công.
+   (Nơi thực hiện bắt đầu bằng "Group" thì báo cáo tính vào **Đăng bài Group**; dòng tường mới có `-LichRow`.)
+   Nick ghi "không chia sẻ group" (hạn chế group) → chỉ bước 1–3 + log tường.
+
+**Đăng tường / đăng group CGn** (cách cũ, lệnh không có "chia sẻ"):
 1. Lấy caption + folder ảnh: tab "3. CONTENT GROUP" (hoặc tab persona GRACIE/CATHIE/LILY/EMILY) workbook KE `1mY_7HeFFokARzxwS9xCeby46cYGC5QpA_ju4jl5f-UA`, đọc bằng gviz CSV trên Edge. Output JS bị chặn nếu chứa link có query string → chỉ trả id folder (`/folders\/([\w-]+)/`).
 2. Mở folder trên Edge, lấy id file: `[...document.querySelectorAll('[data-id]')].map(e=>e.getAttribute('data-id'))` (bỏ trùng).
 3. Tải: `Invoke-WebRequest "https://drive.usercontent.google.com/download?id=<id>&export=download" -OutFile "C:\claude remote\anh-dang-bai\CGnn\<i>.jpg"`.

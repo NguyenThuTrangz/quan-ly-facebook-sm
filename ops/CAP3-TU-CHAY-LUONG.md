@@ -1,4 +1,6 @@
-# Cấp 3 tự chạy luồng (từ 22/11/2026, máy treo 24/24)
+﻿# Cấp 3 tự chạy luồng (từ 22/11/2026, máy treo 24/24)
+
+**Từ 05/12/2026 (chế độ chia sẻ, CFG.POST_MODE='share')**: lịch chỉ có 3 khung giờ VN cố định 06:00–08:00, 09:00–11:00, 19:00–22:00; mỗi nick mỗi khung 1 dòng `đăng tường + chia sẻ 10 group Kxxx (remake CGn) → group …` (ảnh KE Studio ở `anh-dang-bai\Kxxx\remake`, caption viết lại, chia sẻ 5 group ngay + 5 group sau 3 phút ± 33 giây). Tác vụ hẹn giờ nổ `5 6-11,14-17,19-23`. Chi tiết: skill chay-lich-sm.
 
 Hai tác vụ hẹn giờ của Claude desktop (`smock-luong-1`, `smock-luong-2`) nổ mỗi giờ (phút :05) trong các khung giờ thị trường (từ 27/11 giảm từ 30 phút xuống 1 giờ vì tài khoản Claude chạm giới hạn tuần 25–27/11)
 (giờ VN: 06:00–09:59, 14:00–17:59, 19:00–23:59 — phủ cả giờ mùa đông lẫn mùa hè của Mỹ/Anh). Mỗi lần nổ là một phiên Claude mới,

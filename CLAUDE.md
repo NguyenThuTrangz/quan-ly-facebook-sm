@@ -3,7 +3,7 @@
 Trả lời người dùng bằng tiếng Việt. File này dùng chung cho mọi máy; chỉ mục "Máy này" là khác nhau giữa các máy.
 
 ## Máy này (sửa riêng cho từng PC)
-Máy: ADMIN, **8 nick vận hành SM01–SM08** (SM08 vào luồng 2 từ 23/11/2026). Cập nhật 2026-11-23. Thông tin nick lấy theo sheet **Tài khoản** trên Google Sheet (người dùng cập nhật ở đó khi đổi nick).
+Máy: ADMIN, **hiện chạy 6 nick SM01–SM06** — **SM07, SM08 TẠM NGẮT trên cả 3 cấp từ 04/12/2026** (tab Tài khoản F = "Tạm ngắt…", 2 tác vụ luồng không chạy 2 nick này); chỉ nối lại khi người dùng bảo (đổi F về "Hoạt động" + sửa prompt `smock-luong-1/2` + cập nhật thông tin nick mới). Cập nhật 2026-11-23. Thông tin nick lấy theo sheet **Tài khoản** trên Google Sheet (người dùng cập nhật ở đó khi đổi nick).
 - **SM01** = Chrome `Profile 1`, shortcut `SM01 - Chrome.lnk`, Facebook **Sophie Embroidery**, deviceId `74dc5da7-2665-421e-b6f4-1ad4614b2045`.
 - **SM02** = Chrome `Profile 2`, shortcut `SM02 - Chrome.lnk`, Facebook **Marie Smocked** (đổi tên từ Benita Ariem ngày 2026-10-27 — người dùng dặn không cần hỏi lại; `web.facebook.com/benita.ariem.9`; từ 2026-10-21 — nick cũ Daisy Smocking bị checkpoint, người dùng đăng nhập nick khác vào profile này), deviceId `39874c3f-67cd-451f-9fc3-cc9eda87f859`.
 - **SM03** = Edge (không chỉ định profile), shortcut `SM03.lnk`, Facebook **Rosie Smocking** (`profile.php?id=100027948343334`; đã đổi tên xong, kiểm tra 2026-11-10; trước đó từng là Miller Susan / Vo Phuoc Duy — nhận theo deviceId Edge này), deviceId `9db7ffa4-d6d0-43e1-aa29-09b57b9c7cb8`.

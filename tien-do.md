@@ -1,5 +1,10 @@
 # Tiến độ chạy lịch SM
 
+## 2026-12-04 10:40 — luồng 2
+- SM04 ~10:23 bị FB giới hạn tần suất (spam) khi chia sẻ K182 → **không chia sẻ group SM04 hết hôm nay**. Đã chia sẻ chắc chắn 7 group; New born (29) đã bấm nhưng chưa thấy bài. Chưa ghi được Radar (ArtifactData báo không mở được artifact).
+- Gói K180, K184: ảnh remake chứa ảnh chụp giao dịch tiền (tên người nhận, mã giao dịch, email) → đã bỏ, đăng bản `remake-an-toan`. Cần lọc loại ảnh này khỏi kho trước khi L1-03 remake.
+- SM06 chỉ có 3 group smock (50, 2, 49), SM08 chỉ 2 (15, 12) trong hộp chia sẻ.
+
 ## 2026-11-28 12:xx — kiểm luồng + kho
 - Cấp 3 chạy đều mỗi giờ từ tối 27/11: 27/11 khung US sáng 19/19 Xong; 28/11 khung US tối 23 Xong + 1 Một phần (SM05 chấp nhận 17/~544 lời mời, dừng tránh giới hạn FB). 19 việc khung 20:00 tối nay đang chờ.
 - Lỗi: cấp 3 join xong nhưng không ai điền Join Group SM → n8n xếp lại cùng group nhiều ngày. Sửa: webhook nhận `join_da` / `join_cho` (`ghi-log-webhook.ps1 -DaJoin "49,50" -ChoDuyet "43"`) → tự điền cột nick (dòng = STT + 1); skill chay-lich-sm đã ghi cách dùng. Test 67/67. Đã điền bù 22 ô theo Nhật Ký: SM01 49/50/53; SM03 49/50/54 (+43 chờ); SM04 2/25/29; SM05 2/30/32; SM06 2; SM07 2/5/10; SM08 12/15; SM04–SM07 group 1 chờ duyệt.
@@ -197,3 +202,7 @@ Cập nhật mỗi khi dừng ca. Ngày mới "lên lịch hôm nay" thì **ưu 
 - 29/11: thêm tab **Dung (DG)** + **Kim Anh (KA)** của KE vào kho bài tường (cùng node 'Đọc content tường KE' với CATHIE); L1-03 tải được link file lẻ (/file/d/). Kho sau lịch 30/11: 5 bài có ảnh (CT18–20, DG1, DG2). Kim Anh trống. Đã gửi người dùng list 12 folder CATHIE + 2 folder LILY chưa chia sẻ.
 - 30/11: tạo file báo cáo tiến độ realtime (L1-09) https://docs.google.com/spreadsheets/d/17rPbf2GRoxiQklco6mhLQwiKxQAlcB1FIpMN_wasyNw/edit — L1-08 cập nhật 10 phút/lần, đã bật. Target + Workload để người dùng + agent dọc dùng.
 - 30/11: theo người dùng, L1-08 chuyển sang điền dòng Thực tế tab **Report** (sheet chính) B3:E3, 10 phút/lần; lúc 11:00: 25 / 42 / 9 / 10. File báo cáo riêng bỏ.
+
+## 04/12 — đăng tường cách mới, người dùng tự chia sẻ group
+- Sáng 10:00–10:50: 8 nick đăng bài tường remake (K179–K186) + SM07 K176, SM08 K172. Claude chia sẻ thử: SM01 9 group thì FB chặn spam → người dùng chốt: Claude CHỈ đăng tường rồi báo, người dùng tự chia sẻ (CFG.SHARE_BY_CLAUDE=false).
+- **SM07, SM08 tạm ngắt** (Tài khoản F = 'Tạm ngắt…'), người dùng bàn giao nick, sẽ báo lại khi có nick mới → lúc đó đổi F về 'Hoạt động' + cập nhật deviceId/tên trong CLAUDE.md.

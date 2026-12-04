@@ -12,7 +12,7 @@
           ]
         }
       },
-      "id": "c2706325-8ba3-4e61-ac1c-27254a6fe63b",
+      "id": "e90b477a-6cb7-47fa-a92f-e56910ee2d3c",
       "name": "Mỗi 10 phút",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -28,7 +28,7 @@
           "timeout": 10000
         }
       },
-      "id": "7f28aea0-08b8-4500-ac50-b4cdddc1c66f",
+      "id": "d390f615-05e8-42ee-960c-3c4ec65a5ce0",
       "name": "Ping healthchecks",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
@@ -51,7 +51,7 @@
           ]
         }
       },
-      "id": "cc0fd029-ae5d-4d6c-8641-ea629efaa1fb",
+      "id": "d9ec701b-341b-44a5-8228-4509380faee2",
       "name": "00:15 hằng ngày",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
@@ -64,7 +64,7 @@
       "parameters": {
         "command": "=set N8N_RUNNERS_BROKER_PORT=5689&& set N8N_PORT=5699&& C:\\n8n\\bin\\n8n.cmd export:workflow --all --separate --output=\"C:/n8n-backup/{{ $now.toFormat('yyyy-MM-dd') }}\""
       },
-      "id": "e180b1ec-27d5-4ff5-95a2-f19dac1189d7",
+      "id": "60687840-d57a-4121-9cf4-ebc3d74c15ab",
       "name": "Xuất toàn bộ workflow",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,
@@ -78,7 +78,7 @@
       "parameters": {
         "command": "powershell -NoProfile -Command \"Get-ChildItem 'C:/n8n-backup' -Directory | Where-Object { $_.LastWriteTime -lt (Get-Date).AddDays(-30) } | Remove-Item -Recurse -Force\""
       },
-      "id": "52854059-4e66-4f0c-99f6-501ff45a2cbb",
+      "id": "d51a7071-6eaa-43eb-9ba4-9519c4390e31",
       "name": "Xoá bản sao lưu > 30 ngày",
       "type": "n8n-nodes-base.executeCommand",
       "typeVersion": 1,

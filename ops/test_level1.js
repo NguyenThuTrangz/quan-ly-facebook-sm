@@ -185,7 +185,7 @@ console.log('L1-02 chế độ chia sẻ (04/12): 3 khung VN, mỗi nick 1 bài 
 {
   const accS = acc.concat([['SM04', 'Jenny', 'Chrome', 'SM04', 'u', 'Hoạt động - hạn chế group']]);
   const jgS = Array.from({ length: 30 }, (_, i) => [i + 1, 'G' + (i + 1), 'url', i < 25 ? 'đã join' : '', i < 4 ? 'đã join' : '', '', i === 2 ? 'Loại (chết)' : 'B', '', i < 12 ? 'đã join' : '']);
-  const rS = run(gShare, { nodes: { ...base, 'Đọc Tài khoản': { values: accS }, 'Đọc Join Group SM': { values: jgS }, 'Đọc Lịch SM': { values: [] } } })[0].json;
+  const rS = run(gShare.replace('SHARE_BY_CLAUDE: false','SHARE_BY_CLAUDE: true'), { nodes: { ...base, 'Đọc Tài khoản': { values: accS }, 'Đọc Join Group SM': { values: jgS }, 'Đọc Lịch SM': { values: [] } } })[0].json;
   const posts = rS.rows.filter(x => /^đăng tường/.test(x[4]));
   const mins = x => +x[1].slice(0, 2) * 60 + +x[1].slice(3);
   const slotOf = x => { const m = mins(x); return m >= 360 && m <= 500 ? 0 : m >= 540 && m <= 680 ? 1 : m >= 1140 && m <= 1340 ? 2 : -1; };
@@ -198,6 +198,8 @@ console.log('L1-02 chế độ chia sẻ (04/12): 3 khung VN, mỗi nick 1 bài 
   ok(/→ group 1, 2, 4|→ group/.test(sm2[5]) && /\+ \d+ group smock\/quần áo/.test(sm2[5]), 'nick chưa đủ 10 group → liệt kê group có + bảo cấp 3 chọn thêm cho đủ 10: ' + sm2[5]);
   ok(posts.filter(x => x[2] === 'SM04').every(x => x[4] === 'đăng tường' && /không chia sẻ group/.test(x[5])), 'nick hạn chế group → chỉ đăng tường, không chia sẻ');
   ok(posts.every(x => /\(remake (CG|CT|DG|KA)\d+\)/.test(x[5])), 'mỗi bài ghi nguồn remake (CGn/CTn…) để L1-03 gói ảnh gốc');
+  const rW = run(gShare, { nodes: { ...base, 'Đọc Tài khoản': { values: accS }, 'Đọc Join Group SM': { values: jgS }, 'Đọc Lịch SM': { values: [] } } })[0].json;
+  ok(rW.rows.filter(x => /^đăng/.test(x[4])).every(x => x[4] === 'đăng tường' && /KHÔNG chia sẻ group: đăng xong báo người dùng/.test(x[5])), 'mặc định (04/12): chỉ đăng tường, không chia sẻ, báo người dùng tự chia sẻ');
   ok(rS.rows.some(x => x[2] === 'SM02' && /^join group/.test(x[5]) && x[5].split(',').length >= 3), 'nick < 10 group → join ít nhất 3 group/ngày');
 }
 

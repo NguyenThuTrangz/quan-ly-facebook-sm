@@ -43,6 +43,7 @@ const CFG = {
   POST_MODE: 'share',
   SHARE_SLOTS: [['Sáng sớm', '06:00', '08:00'], ['Sáng', '09:00', '11:00'], ['Tối', '19:00', '22:00']],   // giờ VN
   SHARE_GROUPS: 10,             // số group chia sẻ mỗi bài (2 phase × 5)
+  SHARE_BY_CLAUDE: false,       // 04/12 người dùng chốt: Claude chỉ đăng tường rồi báo, người dùng TỰ chia sẻ lên group (SM01 bị FB chặn spam khi chia sẻ 10 group)
   SHARE_MIN_JOIN: 10,           // nick có < ngần này group đã join → join ít nhất 3 group/ngày
   GROUP_RAMP_START: '',         // vd '2026-11-23' = tuần 1 của lộ trình 3→4→5; để trống = chỉ theo cột G (≤ MAX_GROUP_PER_NICK)
   GROUP_RAMP: [3, 4, 5],        // trần bài group/nick theo tuần thứ 1, 2, 3+ kể từ GROUP_RAMP_START
@@ -454,10 +455,10 @@ if (SHARE) {
     const can = !(P.n.noGroup || light[P.n.id] === 'Đỏ'); const G = P.shareGroups || [];
     const pick = G.length ? [...new Set(G.slice((s * CFG.SHARE_GROUPS) % G.length).concat(G))].slice(0, CFG.SHARE_GROUPS) : [];
     const more = CFG.SHARE_GROUPS - pick.length;
-    const txt = can ? `đăng tường + chia sẻ ${CFG.SHARE_GROUPS} group ${code} (remake ${x.id})` + (pick.length ? ` → group ${pick.join(', ')}` : '')
+    const txt = !CFG.SHARE_BY_CLAUDE ? `đăng tường ${code} (remake ${x.id}) · KHÔNG chia sẻ group: đăng xong báo người dùng để họ tự chia sẻ` : can ? `đăng tường + chia sẻ ${CFG.SHARE_GROUPS} group ${code} (remake ${x.id})` + (pick.length ? ` → group ${pick.join(', ')}` : '')
         + (more > 0 ? ` + ${more} group smock/quần áo trẻ em khác trong danh sách chia sẻ` : '')
       : `đăng tường ${code} (remake ${x.id}) · không chia sẻ group (nick hạn chế group)`;
-    P.list.push([can ? 'đăng tường + chia sẻ' : 'đăng tường', txt, 'post', s]);
+    P.list.push([can && CFG.SHARE_BY_CLAUDE ? 'đăng tường + chia sẻ' : 'đăng tường', txt, 'post', s]);
   }
 }
 for (const P of per) { const s = []; let w = P.wall, g = P.grp; while (!SHARE && (w > 0 || g > 0)) { if (w > 0) { s.push('wall'); w--; } if (g > 0) { s.push('group'); g--; } if (g > 0) { s.push('group'); g--; } } P.slots = s; }

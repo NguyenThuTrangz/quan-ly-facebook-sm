@@ -52,7 +52,9 @@ Có thể gửi 2–3 lệnh JS song song trong cùng 1 message (chạy tuần t
 
 **Kết bạn …**: link cột B tab Add Friend; Add friend (không có thì Follow). Báo "can't use this feature" → dừng kết bạn nick đó hôm nay.
 
-**Đăng tường + chia sẻ 10 group Kxxx (remake CGn) → group a, b, …** (cách đăng từ 05/12, người dùng chốt 04/12):
+**Đăng tường Kxxx (remake CGn) · KHÔNG chia sẻ group** (mặc định từ 04/12 trưa, người dùng chốt: Claude KHÔNG chia sẻ lên group — SM01 bị FB chặn spam khi chia sẻ 10 group): làm bước 1–3 dưới đây (ảnh remake, caption viết lại, đăng tường Công khai), ghi log tường, rồi **báo người dùng ngay**: nếu có tool `PushNotification` thì gửi 1 thông báo "SMxx đã đăng Kxxx — <link bài>, bạn vào chia sẻ group"; câu trả lời cuối phiên cũng liệt kê link từng bài. Không bấm Chia sẻ.
+
+**Đăng tường + chia sẻ 10 group …** (chỉ khi lệnh có chữ "chia sẻ 10 group", tức CFG.SHARE_BY_CLAUDE = true):
 1. **Ảnh**: dùng `C:\claude remote\anh-dang-bai\Kxxx\remake\01.jpg…` (L1-03 đã làm lại bằng KE Studio). Chưa có thư mục `remake` → chạy `node "C:\claude remote\tools\ke-studio-remake.mjs" "C:\claude remote\anh-dang-bai\Kxxx" "C:\claude remote\anh-dang-bai\Kxxx\remake"` (~20 giây, không tốn token). **Không đăng ảnh gốc.**
 2. **Caption**: đọc `Kxxx\caption.txt` (caption gốc) rồi tự viết lại đúng lời dặn sau, lưu `Kxxx\caption-remake.txt`, đăng bản này:
    > Dựa trên caption CG được cung cấp, viết lại thành caption tiếng Anh mới, không sao chép nguyên văn. Giữ bố cục đầy đủ như bài mẫu: tiêu đề nổi bật, nội dung tự nhiên, lợi ích/dịch vụ phù hợp, CTA, thông tin liên hệ và hashtag. Dùng WhatsApp **+84 855 555 490** và link **https://wa.me/84855555490**; MOQ **15 chiếc/mẫu**. Không tự thêm thông tin chưa có trong nguồn. Chỉ trả caption hoàn chỉnh.

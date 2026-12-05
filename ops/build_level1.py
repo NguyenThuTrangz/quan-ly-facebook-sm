@@ -816,6 +816,8 @@ const okIds = [];
 for (const it of $input.all()) {
   if (!it.json || !Object.keys(it.json).length || (it.json.error && !it.json.data)) continue;   // outbox trống / file không đọc được
   const o = it.json.data || it.json; const fname = it.json.fileName || '';
+  // Việc của SmockPoster (lọc kết bạn FRD, caption bài tường) do app tự đọc ở outbox → n8n bỏ qua, không báo lỗi, không đưa vào Pool Content SM
+  if (/^FRD-\d{8}-\d{3}$/.test(o.task_id || '') || (o.kind === 'caption' && o.type === 'wall')) continue;
   if (!/^(CAP|GRP|RPT)-\d{8}-\d{3}$/.test(o.task_id || '')) { errors.push(`${fname}: thiếu/ sai task_id`); continue; }
   if (JSON.stringify(o).match(new RegExp('"(' + FORBID.join('|') + ')"', 'i'))) { errors.push(`${o.task_id}: có trường bị cấm`); continue; }
   if (o.kind === 'caption') {
@@ -840,17 +842,17 @@ nodes += [sched("22:15 đẩy việc sang cấp 2", "15 22 * * *", [-1340, 160])
           gget("Đọc Lead Hunter", "\"'Lead Hunter'!A2:N5000\"", [-350, 20]),
           gget("Đọc Tài khoản", "\"'Tài khoản'!A2:I20\"", [-460, -260]),
           gget("Đọc Target + Workload", "\"'Target + Workload'!A4:K11\"", [-350, -260], notes="Tính tồn kho content (số bài cần/ngày) → số việc phái sinh gửi cấp 2."),
-          node("git pull (trước khi gửi)", "n8n-nodes-base.executeCommand", 1, {"command": "git -C \"C:/smock-level2-copilot\" pull --rebase", "executeOnce": True}, [-350, -120]),
+          node("git pull (trước khi gửi)", "n8n-nodes-base.executeCommand", 1, {"command": "git -C \"C:/smock-level2-copilot\" pull --rebase --autostash", "executeOnce": True}, [-350, -120]),
           node("Đọc việc đã gửi", "n8n-nodes-base.readWriteFile", 1, {"fileSelector": "C:/smock-level2-copilot/**/CAP-*.json", "options": {}}, [-240, -120], alwaysOutputData=True),
           node("Đọc JSON đã gửi", "n8n-nodes-base.extractFromFile", 1, {"operation": "fromJson", "options": {}}, [-130, -120], onError="continueRegularOutput", alwaysOutputData=True),
           code("Tạo file việc", export_js, [-240, 160], notes="Mỗi việc một file JSON có task_id duy nhất. Số việc phái sinh theo tồn kho: Đầy 3 · Vừa 10 · Ít 15 (CFG.L2_CAPTION_JOBS)."),
           node("Ghi vào inbox repo cấp 2", "n8n-nodes-base.readWriteFile", 1, {"operation": "write", "fileName": "={{ 'C:/smock-level2-copilot/' + $json.path }}", "dataPropertyName": "data", "options": {}}, [-20, 160]),
-          node("git commit + push inbox", "n8n-nodes-base.executeCommand", 1, {"command": "=git -C \"C:/smock-level2-copilot\" pull --rebase && git -C \"C:/smock-level2-copilot\" add inbox data && git -C \"C:/smock-level2-copilot\" commit -m \"inbox {{ $now.toFormat('yyyy-MM-dd HH:mm') }}\" & git -C \"C:/smock-level2-copilot\" push", "executeOnce": True}, [200, 160],
+          node("git commit + push inbox", "n8n-nodes-base.executeCommand", 1, {"command": "=git -C \"C:/smock-level2-copilot\" add inbox data && git -C \"C:/smock-level2-copilot\" commit -m \"inbox {{ $now.toFormat('yyyy-MM-dd HH:mm') }}\" & git -C \"C:/smock-level2-copilot\" pull --rebase --autostash && git -C \"C:/smock-level2-copilot\" push", "executeOnce": True}, [200, 160],
                notes="Cần bật node Execute Command (xem n8n/level1/README.md) và git đã đăng nhập trên máy."),
           sched("06:30 kéo kết quả cấp 2", "30 6,9,11,14,16 * * *", [-1120, 500], notes="06:30 + 09:30, 11:30, 14:30, 16:30: Copilot chạy giờ hành chính thì kết quả về sheet trong ≤ 2 tiếng."),
           gget("Đọc Pool Content SM (sáng)", POOL_RANGE, [-1010, 500]),
           gget("Đọc content KE (sáng)", KE_RANGE, [-850, 620], sheet=KE_SHEET),
-          node("git pull", "n8n-nodes-base.executeCommand", 1, {"command": "git -C \"C:/smock-level2-copilot\" pull --rebase", "executeOnce": True}, [-680, 500]),
+          node("git pull", "n8n-nodes-base.executeCommand", 1, {"command": "git -C \"C:/smock-level2-copilot\" pull --rebase --autostash", "executeOnce": True}, [-680, 500]),
           node("Đọc file outbox", "n8n-nodes-base.readWriteFile", 1, {"fileSelector": "C:/smock-level2-copilot/outbox/*/*.json", "options": {}}, [-460, 500], alwaysOutputData=True),
           node("Đọc JSON", "n8n-nodes-base.extractFromFile", 1, {"operation": "fromJson", "options": {}}, [-240, 500], onError="continueRegularOutput", alwaysOutputData=True),
           code("Kiểm + chuyển thành lệnh ghi", import_js, [-20, 500], notes="Từ chối file sai task_id, thiếu điểm, hoặc có trường bị cấm (SĐT, email, mật khẩu)."),
@@ -858,7 +860,7 @@ nodes += [sched("22:15 đẩy việc sang cấp 2", "15 22 * * *", [-1340, 160])
           gpost("Thêm caption phái sinh (Chờ duyệt)", "/values/{{ encodeURIComponent(\"'Pool Content SM'!A:F\") }}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS", "{ values: $('Kiểm + chuyển thành lệnh ghi').first().json.appends }", [200, 400]),
           iff("Có điểm group?", "{{ $('Kiểm + chuyển thành lệnh ghi').first().json.updates.length > 0 }}", [310, 500]),
           gpost("Cập nhật điểm group + trạng thái", "/values:batchUpdate", "{ valueInputOption: 'USER_ENTERED', data: $('Kiểm + chuyển thành lệnh ghi').first().json.updates }", [420, 400]),
-          node("Chuyển outbox đã xử lý sang done", "n8n-nodes-base.executeCommand", 1, {"command": "=powershell -NoProfile -Command \"cd 'C:/smock-level2-copilot'; New-Item -ItemType Directory -Force done | Out-Null; foreach ($i in @({{ $('Kiểm + chuyển thành lệnh ghi').first().json.ok_ids.map(x => \"'\" + x + \"'\").join(',') }})) { Get-ChildItem outbox -Recurse -Filter ($i + '.*') | ForEach-Object { git mv $_.FullName ('done/' + $_.Name) } }; git commit -m 'done'; git push\"", "executeOnce": True}, [640, 440],
+          node("Chuyển outbox đã xử lý sang done", "n8n-nodes-base.executeCommand", 1, {"command": "=powershell -NoProfile -Command \"cd 'C:/smock-level2-copilot'; New-Item -ItemType Directory -Force done | Out-Null; foreach ($i in @({{ $('Kiểm + chuyển thành lệnh ghi').first().json.ok_ids.map(x => \"'\" + x + \"'\").join(',') }})) { Get-ChildItem outbox -Recurse -Filter ($i + '.*') | ForEach-Object { git mv $_.FullName ('done/' + $_.Name) } }; git commit -m 'done'; git pull --rebase --autostash; git push\"", "executeOnce": True}, [640, 440],
                notes="Chỉ chuyển file đã nhận hợp lệ (ok_ids). File bị từ chối nằm lại outbox để cấp 2 sửa."),
           telegram("Báo lỗi file cấp 2", "{{ $('Kiểm + chuyển thành lệnh ghi').first().json.errors.length ? '⚠️ Cấp 2: ' + $('Kiểm + chuyển thành lệnh ghi').first().json.errors.join('; ') : '✅ Cấp 2: đã nhập kết quả' }}", [860, 440])]
 for a, b in [("22:15 đẩy việc sang cấp 2", "Đọc Lịch SM"), ("08:35 Thứ 2–7 đẩy việc (bù)", "Đọc Lịch SM"), ("Đọc Lịch SM", "Đọc Pool Content SM"), ("Đọc Pool Content SM", "Đọc content KE"),

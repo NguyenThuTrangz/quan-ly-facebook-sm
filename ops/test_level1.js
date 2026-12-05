@@ -243,6 +243,15 @@ console.log('L1-03 ảnh lỗi không làm hỏng cả lượt (05/12)');
   ok(res.data[0].values[0][0] === 'luồng 1 · Lỗi gói 1/2 ảnh', 'ảnh lỗi → bài ghi "Lỗi gói 1/2", không cộng dồn nhãn cũ: ' + res.data[0].values[0][0]);
 }
 
+console.log('L1-06 sửa cầu nối (05/12)');
+{
+  const w = W('L1-06-cau-noi-cap-2.json'), im = codeOf(w, 'Kiểm + chuyển thành lệnh ghi');
+  const out = run(im, { input: {}, inputAll: [{ json: { data: { task_id: 'FRD-20261205-001', kind: 'friends', items: [] } } }, { json: { data: { task_id: 'CAP-20261205-500', kind: 'caption', type: 'wall', variants: [{ caption: 'x' }] } } }], nodes: { 'Đọc Pool Content SM (sáng)': { values: [] } } })[0].json;
+  ok(!out.errors.length && !out.appends.length && !out.ok_ids.length, 'việc của SmockPoster (FRD, caption tường) được bỏ qua, để nguyên outbox');
+  const cmds = w.nodes.filter(n => n.type === 'n8n-nodes-base.executeCommand').map(n => n.parameters.command);
+  ok(cmds.filter(c => /pull --rebase/.test(c)).every(c => !/pull --rebase(?! --autostash)/.test(c)) && cmds.length === 4, 'mọi lệnh git pull đều --autostash (file treo không làm đứt cầu)');
+}
+
 console.log('L1-05 kiểm tiêu đề theo tab đang có');
 const w5 = W('L1-05-kiem-hop-dong.json'), k5 = codeOf(w5, 'Kiểm tiêu đề');
 const contract = JSON.parse(fs.readFileSync(path.join(__dirname, 'contract.json'), 'utf8'));

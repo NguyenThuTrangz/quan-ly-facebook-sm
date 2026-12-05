@@ -6,7 +6,7 @@ Nguồn: cấu trúc đọc từ database n8n đang chạy, mã sinh workflow `o
 
 | # | Mức | Vấn đề | Hậu quả |
 |---|---|---|---|
-| 1 | **Hỏng** | **L1-06 lỗi 15/15 lượt từ 30/11**: `git pull --rebase` trong repo cấp 2 dừng vì còn file chưa commit (`data/weekly/bao-cao-ngay.csv`, `inbox/reports/RPT-20261129-001.json`) | Cầu cấp 1 ↔ cấp 2 đứt: không đẩy việc, không kéo kết quả, báo cáo tuần không tới Copilot (05:30 hôm nay "Có 0 việc") |
+| 1 | Đã sửa 05/12 10:15 | **L1-06 lỗi 15/15 lượt từ 30/11**: `git pull --rebase` trong repo cấp 2 dừng vì còn file chưa commit (`data/weekly/bao-cao-ngay.csv`, `inbox/reports/RPT-20261129-001.json`) | Cầu cấp 1 ↔ cấp 2 đứt: không đẩy việc, không kéo kết quả, báo cáo tuần không tới Copilot (05:30 hôm nay "Có 0 việc") |
 | 2 | **Lệch** | Hai cấp 3 cùng tồn tại: 2 tác vụ Claude vẫn bật, SmockPoster mới | Claude đăng theo giờ lịch mà không qua bước duyệt trong app |
 | 3 | **Lệch** | Tab Tài khoản ghi SM07 "Hoạt động" (đã tạm ngắt 04/12) | L1-02 vẫn xếp lịch cho SM07 (tối nay có K207) |
 | 4 | Thiếu | Node Telegram ở L1-02/04/05/06 đều **tắt**; ping giám sát L1-07 **tắt** | Báo cáo và cảnh báo chỉ nằm trong lịch sử chạy n8n, không ai nhận |
@@ -24,7 +24,7 @@ Nguồn: cấu trúc đọc từ database n8n đang chạy, mã sinh workflow `o
 │ L1-02 sinh lịch ─► Lịch SM ─► L1-03 gói bài ─► anh-dang-bai\Kxxx │
 │ L1-01 webhook log ◄──────────────────────────┐                  │
 │ L1-04 báo cáo · L1-05 kiểm · L1-07 sao lưu · L1-08 tab Report   │
-│ L1-06 cầu nối cấp 2  (ĐANG HỎNG)             │                  │
+│ L1-06 cầu nối cấp 2                          │                  │
 └──────┬───────────────────────────────────────┼──────────────────┘
        │ file JSON qua git                     │ POST /webhook/smock-log
        ▼                                       │
@@ -111,12 +111,12 @@ Sức khoẻ tính từ 30/11 (thành công / lỗi).
 ### L1-05 Kiểm hợp đồng + việc kẹt — 2 / 0
 05:40 và 21:50. Đọc dòng tiêu đề mọi tab → **Kiểm tiêu đề** (cột bị đổi/dời) → Đọc Lead Hunter, Lịch SM → **Tìm việc kẹt** (bài thiếu gói, lead chờ > 48h, việc hôm qua còn "Chờ") → Báo (**tắt**).
 
-### L1-06 Cầu nối cấp 2 — 0 / 15 (**hỏng**)
+### L1-06 Cầu nối cấp 2 — 0 / 15 trước khi sửa (sửa 05/12: `--autostash`, commit file treo, bỏ qua việc của app)
 Hai nhánh:
-- **Đẩy việc** (22:15; bù 08:35 T2–T7): đọc Lịch, Pool, KE, Group Score, Nhật Ký, Lead, Tài khoản, KPI → `git pull` ← *lỗi ở đây* → Đọc việc đã gửi → **Tạo file việc**: caption phái sinh (đang 0), group "Chờ chấm" → `inbox/groups`, Chủ nhật: `inbox/reports` + `data/weekly/*.csv` (chỉ số liệu) → Ghi inbox → commit + push.
+- **Đẩy việc** (22:15; bù 08:35 T2–T7): đọc Lịch, Pool, KE, Group Score, Nhật Ký, Lead, Tài khoản, KPI → `git pull` → Đọc việc đã gửi → **Tạo file việc**: caption phái sinh (đang 0), group "Chờ chấm" → `inbox/groups`, Chủ nhật: `inbox/reports` + `data/weekly/*.csv` (chỉ số liệu) → Ghi inbox → commit + push.
 - **Kéo kết quả** (06:30, 09:30, 11:30, 14:30, 16:30): `git pull` → Đọc outbox → **Kiểm + chuyển thành lệnh ghi** (chỉ nhận CAP/GRP/RPT) → caption → `Pool Content SM` "chờ duyệt"; điểm group → `Group Score!F:Q` → chuyển file sang `done/` → báo lỗi (tắt).
 
-Khi sửa xong: caption bài tường do SmockPoster gửi cũng sẽ được nhánh kéo chép vào Pool Content SM và chuyển sang `done/` (app vẫn đọc được; Pool không được dùng). File `FRD-…` (kết bạn) bị n8n báo "sai task_id" và để nguyên ở outbox.
+Việc của SmockPoster (`FRD-…`, caption `type: wall`) được n8n bỏ qua, nằm nguyên ở outbox cho app đọc.
 
 ### L1-07 Heartbeat + sao lưu — 261 / 0
 Mỗi 10 phút ping (**tắt**). 00:15 xuất mọi workflow vào `C:\n8n-backup\<ngày>`, xoá bản > 30 ngày.
@@ -170,7 +170,7 @@ App không tự bấm trên Facebook và **không** làm tim story / lướt / t
 7. Bạn chia sẻ bài lên group, ghi lại qua tab Up chéo → tính vào "Đăng bài Group".
 
 ## 7. Nên sửa theo thứ tự
-1. L1-06: commit/bỏ 2 file đang treo trong repo cấp 2, đổi lệnh thành `git pull --rebase --autostash`, cho nhận thêm `FRD`.
+1. ~~L1-06~~ (đã sửa; xem lượt kéo kết quả 11:30 ngày 05/12).
 2. Chốt một cấp 3 cho việc đăng bài (app hay Claude).
 3. Sửa trạng thái SM07 trên tab Tài khoản.
 4. Bật một kênh cảnh báo (Telegram) để lỗi như L1-03, L1-06 không bị im lặng nhiều ngày.

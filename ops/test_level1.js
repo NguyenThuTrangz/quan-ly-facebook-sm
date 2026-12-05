@@ -232,6 +232,17 @@ const r3c = run(p3, { nodes: { 'Đọc Lịch SM': { values: [[tmrIso, '10:00', 
 ok(r3c[0].json.folderId === 'CT1' && /Phone: \+84 855 555 490/.test(r3c[0].json.caption) && /wa\.me\/84855555490/.test(r3c[0].json.caption) && !/229/.test(r3c[0].json.caption),
   'gói bài CT: lấy folder từ chip, đổi số + link wa.me sang 490');
 
+console.log('L1-03 ảnh lỗi không làm hỏng cả lượt (05/12)');
+{
+  const ex = codeOf(w3, 'Tách từng ảnh'), sum = codeOf(w3, 'Gom kết quả theo bài');
+  const meta = { row: 5, code: 'K1', dir: 'd', note: 'luồng 1 · Lỗi gói 0/2 ảnh' };
+  const files = [{ id: 'a', name: '1.jpg', mimeType: 'image/jpeg', thumbnailLink: 'https://lh3/x=s220' }, { id: 'b', name: '2.png', mimeType: 'image/png' }];
+  const out = run(ex, { input: {}, inputAll: [{ json: { files } }], nodes: { 'Có bài?': {} }, all: { 'Có bài?': [{ json: meta }] } });
+  ok(out[0].json.url === 'https://lh3/x=s2048' && /alt=media/.test(out[1].json.url), 'ảnh tải bản 2048px; không có thumbnail mới lấy bản gốc');
+  const res = run(sum, { input: {}, inputAll: [{ json: { row: 5 } }, { json: { row: 5, error: 'aborted' } }], nodes: { 'Có bài?': {} }, all: { 'Có bài?': [{ json: meta }], 'Tách từng ảnh': out } })[0].json;
+  ok(res.data[0].values[0][0] === 'luồng 1 · Lỗi gói 1/2 ảnh', 'ảnh lỗi → bài ghi "Lỗi gói 1/2", không cộng dồn nhãn cũ: ' + res.data[0].values[0][0]);
+}
+
 console.log('L1-05 kiểm tiêu đề theo tab đang có');
 const w5 = W('L1-05-kiem-hop-dong.json'), k5 = codeOf(w5, 'Kiểm tiêu đề');
 const contract = JSON.parse(fs.readFileSync(path.join(__dirname, 'contract.json'), 'utf8'));

@@ -595,9 +595,9 @@ const out = []; const metas = $('Có bài?').all();
 $input.all().forEach((it, k) => {
   const meta = metas[k] ? metas[k].json : {};
   const files = (it.json.files || (it.json.id ? [it.json] : [])).filter(f => /^image\//.test(f.mimeType || '')).sort((a, b) => String(a.name).localeCompare(String(b.name)));
-  // Tải qua Drive API: ảnh thường lấy bản gốc (alt=media); HEIC lấy thumbnail 2048px (JPG) để FB nhận được
-  files.forEach((f, i) => { const heic = /heic|heif/i.test(f.mimeType || '') || /\.hei[cf]$/i.test(f.name || '');
-    const url = heic && f.thumbnailLink ? f.thumbnailLink.replace(/=s\d+$/, '=s2048')
+  // Tải bản JPG 2048px (thumbnailLink) cho MỌI ảnh: nhẹ hơn bản gốc nhiều lần (05/12: tải 86 ảnh gốc ~4,5 phút thì đứt kết nối). Không có thumbnailLink mới lấy bản gốc.
+  files.forEach((f, i) => {
+    const url = f.thumbnailLink ? f.thumbnailLink.replace(/=s\d+$/, '=s2048')
       : `https://www.googleapis.com/drive/v3/files/${f.id}?alt=media&supportsAllDrives=true`;
     out.push({ json: { ...meta, fileId: f.id, url, idx: i + 1, total: files.length } }); });
 });
@@ -626,13 +626,15 @@ nodes += [sched("22:00 hằng ngày", "0 22 * * *", [-1340, 300]),
               "url": "={{ $json.url }}",
               "authentication": "predefinedCredentialType", "nodeCredentialType": "googleDriveOAuth2Api",
               "options": {"response": {"response": {"responseFormat": "file"}}, "timeout": 120000, "batching": {"batch": {"batchSize": 1, "batchInterval": 1000}}}}, [420, 380],
-              notes="Drive API alt=media (ảnh gốc); HEIC dùng thumbnailLink 2048px. 1 giây/ảnh.", retryOnFail=True, maxTries=3),
-          node("Lưu ảnh vào gói", "n8n-nodes-base.readWriteFile", 1, {"operation": "write", "fileName": "={{ $json.dir + '/' + String($json.idx).padStart(2, '0') + '.jpg' }}", "dataPropertyName": "data", "options": {}}, [640, 380]),
+              notes="Tải thumbnail 2048px (JPG). Ảnh lỗi/đứt kết nối chỉ bỏ ảnh đó (bài ghi 'Lỗi gói k/n', lượt sau gói lại), không làm hỏng cả lượt.", retryOnFail=True, maxTries=3, waitBetweenTries=3000, onError="continueRegularOutput"),
+          node("Lưu ảnh vào gói", "n8n-nodes-base.readWriteFile", 1, {"operation": "write", "fileName": "={{ $json.dir + '/' + String($json.idx).padStart(2, '0') + '.jpg' }}", "dataPropertyName": "data", "options": {}}, [640, 380], onError="continueRegularOutput"),
           code("Gom kết quả theo bài", r"""const by = {};
 // Bài nào folder không có ảnh (video, thư mục con, trống) cũng phải ghi "Lỗi gói 0/0 ảnh"
 for (const it of $('Có bài?').all()) { const k = it.json.row; by[k] = { row: k, code: it.json.code, note: it.json.note || '', total: 0, saved: 0 }; }
 for (const it of $('Tách từng ảnh').all()) { const k = it.json.row; by[k] = by[k] || { row: k, code: it.json.code, note: it.json.note || '', saved: 0 }; by[k].total = it.json.total; }
-for (const it of $input.all()) { const k = it.json.row; if (by[k]) by[k].saved++; }
+for (const it of $input.all()) { const k = it.json.row; if (by[k] && !it.json.error) by[k].saved++; }   // ảnh tải/ghi lỗi không tính
+// bỏ nhãn gói của lượt trước để ghi chú không dài thêm mỗi lần gói lại
+for (const b of Object.values(by)) b.note = String(b.note).replace(/( · )?Lỗi gói \d+\/\d+ ảnh/g, '');
 // Ghi kết quả vào cột J (Ghi chú) của chính dòng Lịch SM — cấp 3 đọc "Gói sẵn" là có thư mục anh-dang-bai/Kxxx
 const tag = b => (b.saved > 0 && b.saved === b.total ? 'Gói sẵn' : 'Lỗi gói') + ` ${b.saved}/${b.total} ảnh`;
 const data = Object.values(by).map(b => ({ range: `'Lịch SM'!J${b.row}`, values: [[(b.note ? b.note + ' · ' : '') + tag(b)]] }));

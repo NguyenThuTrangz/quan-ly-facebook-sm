@@ -211,3 +211,4 @@ Cập nhật mỗi khi dừng ca. Ngày mới "lên lịch hôm nay" thì **ưu 
 - app\SmockPoster: kho bài duyệt (KE Studio + Copilot type 'wall'), đồng bộ Lịch SM, đăng tường/up chéo, kết bạn (Copilot lọc, không cào FB), chuẩn hoá profile nhiều nick. Test 44/44; chưa chạy thật với Copilot CLI và chưa đăng thật.
 - 2 tác vụ Claude smock-luong-1/2 VẪN đang bật, chờ người dùng quyết tắt.
 - Tab Tài khoản: SM07 đang ghi 'Hoạt động' (lịch 05/12 có SM07) dù 04/12 đã tạm ngắt → hỏi người dùng.
+- 05/12 09:40: sửa L1-03 (tải ảnh 2048px thay ảnh gốc, ảnh lỗi chỉ bỏ ảnh đó). Chạy lại OK: 8/8 bài tường còn chờ hôm nay 'Gói sẵn'. SM07 vẫn có lịch (tab Tài khoản ghi Hoạt động).

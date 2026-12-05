@@ -143,7 +143,7 @@ function Start-SmockUI([string]$UserDataDir, [string]$DataDir, [string]$Screensh
         (New-Button 'Thêm gói bài…' {
             $p = Need-Profile
             $d = New-Object Windows.Forms.FolderBrowserDialog; $d.Description = "Chọn thư mục gói bài (có caption.txt + ảnh) cho $($p.Display)"
-            $def = Join-Path $script:AppDir '..\..\anh-dang-bai'; if (Test-Path $def) { $d.SelectedPath = (Resolve-Path $def).Path }
+            $def = $ui.paths.Packs; if (Test-Path $def) { $d.SelectedPath = $def }
             if ($d.ShowDialog() -ne 'OK') { return }
             $ui.items = @($ui.items) + (New-QueueItem $p.Key $d.SelectedPath); Save-Items; Show-Status 'Đã thêm bài vào luồng.' }),
         (New-Button 'Xoá bài' { $i = Need-Item; if ([Windows.Forms.MessageBox]::Show("Xoá $($i.Code) khỏi luồng? (không xoá file)", 'Xoá', 'YesNo') -eq 'Yes') { $ui.items = @($ui.items | Where-Object { $_.Id -ne $i.Id }); Save-Items } })

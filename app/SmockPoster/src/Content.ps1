@@ -5,7 +5,7 @@ $script:Footer = @(
     '—————————', '🌐 Website: https://k-embroidery.com', '💌 Instagram: k_embroidery_smockedclothing', '📍 Facebook: K-Embroidery Factory') -join "`n"
 
 function Get-ProjectPaths([string]$AppDir) {
-    $root = [IO.Path]::GetFullPath((Join-Path $AppDir '..\..'))
+    $root = Get-ProjectRoot $AppDir
     [pscustomobject]@{
         Root = $root; Packs = Join-Path $root 'anh-dang-bai'
         Remake = Join-Path $root 'tools\ke-studio-remake.mjs'; Cover = Join-Path $root 'thiet-ke\anh-bia\tao_anh_bia.py'

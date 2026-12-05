@@ -102,7 +102,7 @@ Ok ((Get-NextKitStep (Get-Kits $dd)[0]).Id -eq 'cover') 'lưu tiến độ từn
 Add-Type -AssemblyName System.Drawing
 $bmp = New-Object Drawing.Bitmap 600, 600; $g2 = [Drawing.Graphics]::FromImage($bmp); $g2.Clear([Drawing.Color]::Pink); $av = "$t\avatar.png"; $bmp.Save($av); $bmp.Dispose()
 $k.Avatar = $av
-$cover = New-Cover $k (Join-Path $root '..\..\thiet-ke\anh-bia\tao_anh_bia.py') "$t\covers"
+$cover = New-Cover $k (Join-Path (Get-ProjectRoot $root) 'thiet-ke\anh-bia\tao_anh_bia.py') "$t\covers"
 $im = [Drawing.Image]::FromFile($cover); Ok ($im.Width -eq 1640 -and $im.Height -eq 624) 'tạo ảnh bìa theo khung có sẵn 1640x624'; $im.Dispose()
 
 "Kết bạn"

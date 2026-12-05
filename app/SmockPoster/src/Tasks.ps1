@@ -120,7 +120,7 @@ function Add-SharedGroup($Item, [string]$GroupUrl, [datetime]$Now = (Get-Date), 
 
 # Ghi Nhật Ký SM qua tool có sẵn của dự án (chỉ khi app nằm trong thư mục dự án). Trả chuỗi kết quả.
 function Write-SmockLog([string]$AppDir, [string]$Nick, [string]$Place, [string]$Content, [int]$Count, [string]$Url = '', [string]$Status = 'Xong', [int]$LichRow = 0, [string]$Kind = 'Đăng bài') {
-    $tool = Join-Path $AppDir '..\..\tools\ghi-log-webhook.ps1'
+    $tool = Join-Path (Get-ProjectRoot $AppDir) 'tools\ghi-log-webhook.ps1'
     if ($Nick -notmatch '^SM0[1-8]$') { return 'Không ghi nhật ký: tên hiển thị không bắt đầu bằng SMxx.' }
     if (-not (Test-Path -LiteralPath $tool)) { return 'Không ghi nhật ký: không thấy tools\ghi-log-webhook.ps1.' }
     $p = @{}; if ($Url) { $p.Url = $Url; $p.CheDo = 'Công khai' }; if ($LichRow -gt 0) { $p.LichRow = $LichRow }

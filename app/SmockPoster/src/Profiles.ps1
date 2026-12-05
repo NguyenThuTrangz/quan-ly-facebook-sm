@@ -4,6 +4,13 @@ $script:AppName = 'SmockPoster'
 function Get-DefaultUserDataDir { Join-Path $env:LOCALAPPDATA 'Google\Chrome\User Data' }
 function Get-DefaultDataDir { Join-Path $env:LOCALAPPDATA $script:AppName }
 
+# Thư mục dự án (anh-dang-bai, tools, thiet-ke): ghi trong project-root.txt cạnh app; không có thì là 2 cấp phía trên app
+function Get-ProjectRoot([string]$AppDir) {
+    $f = Join-Path $AppDir 'project-root.txt'
+    if (Test-Path -LiteralPath $f) { $p = ([IO.File]::ReadAllText($f)).Trim(); if ($p -and (Test-Path -LiteralPath $p)) { return $p } }
+    [IO.Path]::GetFullPath((Join-Path $AppDir '..\..'))
+}
+
 function Read-TextShared([string]$Path) {
     # Chrome có thể đang mở file → mở với FileShare ReadWrite
     $fs = [IO.File]::Open($Path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]'ReadWrite,Delete')

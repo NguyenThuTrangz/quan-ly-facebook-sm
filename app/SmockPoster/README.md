@@ -3,7 +3,7 @@
 App Windows (PowerShell 5.1 + WinForms): duyệt bài, đăng tường, up chéo group, kết bạn, chuẩn hoá profile, bằng đúng hồ sơ Chrome.
 
 ## Mở app
-Nháy đúp `Start.cmd`. Mở lên là tab **Kho bài viết** và tự đồng bộ lịch n8n. Phần kho bài / ảnh bìa / nhật ký cần app nằm trong thư mục dự án; phần hồ sơ và luồng đăng chạy ở thư mục bất kỳ.
+Nháy đúp `Start.cmd`. Mở lên là tab **Kho bài viết** và tự đồng bộ lịch n8n. Thư mục app nằm ở Desktop (`app\SmockPoster` trong dự án là liên kết trỏ tới đó). `project-root.txt` cạnh app ghi đường dẫn thư mục dự án cho kho bài, ảnh bìa, nhật ký; chuyển dự án thì sửa file này.
 
 ## App làm gì, bạn làm gì
 App **không tự bấm nút trên Facebook**, không cào Facebook, không đọc cookie. App chuẩn bị dữ liệu, mở đúng hồ sơ, chép sẵn, giữ nhịp và ghi nhật ký; bạn dán và bấm Đăng / Lưu / Add friend.

@@ -50,7 +50,7 @@ function Update-Profiles {
     if ($idx -lt 0) { $ui.selectedKey = $null }
     $max = ($ui.list | ForEach-Object { [Windows.Forms.TextRenderer]::MeasureText($_.Display, $ui.profiles.Font).Width } | Measure-Object -Maximum).Maximum
     $ui.profiles.HorizontalExtent = [int]$max + 12
-    Update-Queue; Update-Groups
+    Update-Queue; Update-Groups; if ($ui.kitGrid) { Update-Kits }; if ($ui.friendGrid) { Update-Friends }
 }
 function Update-Queue {
     $sel = Get-SelectedItem
@@ -99,13 +99,15 @@ function Save-Items { Save-Queue $ui.items $ui.data; Update-Queue }
 
 function Start-SmockUI([string]$UserDataDir, [string]$DataDir, [string]$Screenshot) {
     [Windows.Forms.Application]::EnableVisualStyles()
-    $script:ui = @{ userData = $UserDataDir; data = $DataDir; list = @(); items = @(Get-Queue $DataDir); groupList = @(); selectedKey = $null; loading = $false }
+    $script:ui = @{ userData = $UserDataDir; data = $DataDir; list = @(); items = @(Get-Queue $DataDir); groupList = @(); selectedKey = $null; loading = $false
+        paths = (Get-ProjectPaths $script:AppDir); kits = @(Get-Kits $DataDir); packList = @(); work = $null; thumbSel = $null; form = $null; friends = @(Get-Friends $DataDir) }
 
     $form = New-Object Windows.Forms.Form
+    $ui.form = $form
     $form.Text = 'SmockPoster – quản trị luồng bài đăng'
     $form.Font = New-Object Drawing.Font('Segoe UI', 9.5)
     $form.AutoScaleMode = 'Dpi'; $form.StartPosition = 'CenterScreen'
-    $form.Size = '1100,720'; $form.MinimumSize = '780,540'
+    $form.Size = '1280,800'; $form.MinimumSize = '900,620'
 
     $root = New-Rows @('100', 'auto')
     $split = New-Object Windows.Forms.SplitContainer; $split.Dock = 'Fill'; $split.FixedPanel = 'Panel1'
@@ -114,7 +116,7 @@ function Start-SmockUI([string]$UserDataDir, [string]$DataDir, [string]$Screensh
     $left = New-Rows @('auto', '100', 'auto')
     $left.Controls.Add((New-Label 'Hồ sơ Chrome'), 0, 0)
     $ui.profiles = New-Object Windows.Forms.ListBox; $ui.profiles.Dock = 'Fill'; $ui.profiles.IntegralHeight = $false; $ui.profiles.HorizontalScrollbar = $true
-    $ui.profiles.Add_SelectedIndexChanged({ if (-not $ui.loading) { $p = Get-SelectedProfile; if ($p) { $ui.selectedKey = $p.Key; Update-Groups } } })
+    $ui.profiles.Add_SelectedIndexChanged({ if (-not $ui.loading) { $p = Get-SelectedProfile; if ($p) { $ui.selectedKey = $p.Key; Update-Groups; Update-FriendInfo } } })
     $left.Controls.Add($ui.profiles, 0, 1)
     $bar = New-Bar
     $bar.Controls.AddRange(@(
@@ -185,7 +187,7 @@ function Start-SmockUI([string]$UserDataDir, [string]$DataDir, [string]$Screensh
     $b2b.Controls.Add((New-Button '4. Đánh dấu đã đăng tường' {
         $i = Need-Item; if ($i.PostUrl) { throw 'Bài này đã được đánh dấu đăng.' }
         Set-WallPosted $i $ui.url.Text; Save-Items
-        $log = Write-SmockLog $script:AppDir (Get-NickOf $i.ProfileKey) 'Tường cá nhân' "đăng tường $($i.Code) (SmockPoster)" 1 $i.PostUrl
+        $log = Write-SmockLog $script:AppDir (Get-NickOf $i.ProfileKey) 'Tường cá nhân' "đăng tường $($i.Code) (SmockPoster)" 1 $i.PostUrl 'Xong' ([int]$i.LichRow)
         Show-Status "Đã đánh dấu. $log" }))
     $r2.Controls.Add($b2b, 0, 5); $t2.Controls.Add($r2)
 
@@ -226,26 +228,28 @@ function Start-SmockUI([string]$UserDataDir, [string]$DataDir, [string]$Screensh
     $r3.Controls.Add($b4, 0, 3); $t3.Controls.Add($r3)
     $t3.Add_SizeChanged({ $ui.shareInfo.MaximumSize = New-Object Drawing.Size(([Math]::Max(200, $this.ClientSize.Width - 16)), 0) })
 
-    $tabs.TabPages.AddRange(@($t1, $t2, $t3)); $split.Panel2.Controls.Add($tabs)
+    $tabs.TabPages.AddRange(@((New-ContentTab), $t1, $t2, $t3, (New-FriendTab), (New-KitTab))); $split.Panel2.Controls.Add($tabs)
     $root.Controls.Add($split, 0, 0)
     $ui.status = New-Object Windows.Forms.Label; $ui.status.Dock = 'Fill'; $ui.status.AutoSize = $true; $ui.status.Padding = '6,6,6,8'
     $root.Controls.Add($ui.status, 0, 1)
     $form.Controls.Add($root)
     $form.Add_SizeChanged({ $ui.status.MaximumSize = New-Object Drawing.Size($this.ClientSize.Width, 0) })
 
-    $timer = New-Object Windows.Forms.Timer; $timer.Interval = 1000; $timer.Add_Tick({ Update-ShareInfo }); $timer.Start()
+    $timer = New-Object Windows.Forms.Timer; $timer.Interval = 1000; $timer.Add_Tick({ Update-ShareInfo; Update-FriendInfo; try { Watch-Work } catch { Show-Status $_.Exception.Message $true } }); $timer.Start()
     $ready = {
-        $split.Panel1MinSize = 220; $split.Panel2MinSize = 420; $split.SplitterDistance = 290
+        $split.Panel1MinSize = 180; $split.Panel2MinSize = 560; $split.SplitterDistance = 230
+        $ui.contentSplit.SplitterDistance = 230
         $ui.status.MaximumSize = New-Object Drawing.Size($form.ClientSize.Width, 0)
-        try { Update-Profiles; Show-Status "Đã quét: $($ui.list.Count) hồ sơ hợp lệ." } catch { Show-Status $_.Exception.Message $true }
+        try { Update-Profiles; Update-Packages; Update-Kits; Update-Friends; Show-Status "Đã quét: $($ui.list.Count) hồ sơ hợp lệ."
+            if (-not $Screenshot) { Sync-All } } catch { Show-Status $_.Exception.Message $true }
     }
     $form.Add_Shown($ready)
 
     if ($Screenshot) {   # chỉ dùng để kiểm tra bố cục: chụp 3 tab ở cỡ nhỏ và lớn rồi thoát
         $form.StartPosition = 'Manual'; $form.Location = '0,0'; $form.Show(); [Windows.Forms.Application]::DoEvents()
-        foreach ($size in '780,540', '1400,850') {
+        foreach ($size in '900,620', '1500,900') {
             $form.Size = $size
-            for ($n = 0; $n -lt 3; $n++) {
+            for ($n = 0; $n -lt 6; $n++) {
                 $tabs.SelectedIndex = $n; [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 300; [Windows.Forms.Application]::DoEvents()
                 $bmp = New-Object Drawing.Bitmap($form.Width, $form.Height)
                 $form.DrawToBitmap($bmp, (New-Object Drawing.Rectangle(0, 0, $form.Width, $form.Height)))
@@ -257,7 +261,7 @@ function Start-SmockUI([string]$UserDataDir, [string]$DataDir, [string]$Screensh
         $tabs.SelectedIndex = 0
         foreach ($name in 'Quét hồ sơ', 'Chọn ngẫu nhiên', '2. Chép caption', '1. Mở bài + chép tên group', '2. Đã chia sẻ group này') {
             $btn = Find-Buttons $form | Where-Object Text -eq $name | Select-Object -First 1
-            for ($n = 0; $n -lt 3; $n++) { $tabs.SelectedIndex = $n; [Windows.Forms.Application]::DoEvents(); if ($btn.CanSelect) { break } }
+            for ($n = 0; $n -lt 6; $n++) { $tabs.SelectedIndex = $n; [Windows.Forms.Application]::DoEvents(); if ($btn.CanSelect) { break } }
             $ui.status.Text = ''; $btn.PerformClick(); [Windows.Forms.Application]::DoEvents()
             Write-Output "$name => $($ui.status.Text)"
         }

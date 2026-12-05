@@ -27,6 +27,8 @@ function Read-PostPackage([string]$Folder) {
 
 function New-QueueItem([string]$ProfileKey, [string]$Folder, [datetime]$When = (Get-Date)) {
     $null = Read-PostPackage $Folder
+    $rv = Read-Json (Join-Path $Folder 'duyet.json')
+    if ($rv -and $rv.Status -ne 'Đã duyệt') { throw "Bài $(Split-Path $Folder -Leaf) chưa được duyệt ($($rv.Status))." }
     [pscustomobject]@{
         Id = [guid]::NewGuid().ToString('N').Substring(0, 8)
         ProfileKey = $ProfileKey; Folder = $Folder; Code = (Split-Path $Folder -Leaf)
@@ -117,10 +119,10 @@ function Add-SharedGroup($Item, [string]$GroupUrl, [datetime]$Now = (Get-Date), 
 }
 
 # Ghi Nhật Ký SM qua tool có sẵn của dự án (chỉ khi app nằm trong thư mục dự án). Trả chuỗi kết quả.
-function Write-SmockLog([string]$AppDir, [string]$Nick, [string]$Place, [string]$Content, [int]$Count, [string]$Url = '', [string]$Status = 'Xong') {
+function Write-SmockLog([string]$AppDir, [string]$Nick, [string]$Place, [string]$Content, [int]$Count, [string]$Url = '', [string]$Status = 'Xong', [int]$LichRow = 0, [string]$Kind = 'Đăng bài') {
     $tool = Join-Path $AppDir '..\..\tools\ghi-log-webhook.ps1'
     if ($Nick -notmatch '^SM0[1-8]$') { return 'Không ghi nhật ký: tên hiển thị không bắt đầu bằng SMxx.' }
     if (-not (Test-Path -LiteralPath $tool)) { return 'Không ghi nhật ký: không thấy tools\ghi-log-webhook.ps1.' }
-    $p = @{}; if ($Url) { $p.Url = $Url; $p.CheDo = 'Công khai' }
-    (& $tool $Nick 'Đăng bài' $Place $Content $Status $Count @p) -join ' '
+    $p = @{}; if ($Url) { $p.Url = $Url; $p.CheDo = 'Công khai' }; if ($LichRow -gt 0) { $p.LichRow = $LichRow }
+    (& $tool $Nick $Kind $Place $Content $Status $Count @p) -join ' '
 }

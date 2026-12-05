@@ -206,3 +206,8 @@ Cập nhật mỗi khi dừng ca. Ngày mới "lên lịch hôm nay" thì **ưu 
 ## 04/12 — đăng tường cách mới, người dùng tự chia sẻ group
 - Sáng 10:00–10:50: 8 nick đăng bài tường remake (K179–K186) + SM07 K176, SM08 K172. Claude chia sẻ thử: SM01 9 group thì FB chặn spam → người dùng chốt: Claude CHỈ đăng tường rồi báo, người dùng tự chia sẻ (CFG.SHARE_BY_CLAUDE=false).
 - **SM07, SM08 tạm ngắt** (Tài khoản F = 'Tạm ngắt…'), người dùng bàn giao nick, sẽ báo lại khi có nick mới → lúc đó đổi F về 'Hoạt động' + cập nhật deviceId/tên trong CLAUDE.md.
+
+## 05/12 — SmockPoster v2 (cấp 3 mới)
+- app\SmockPoster: kho bài duyệt (KE Studio + Copilot type 'wall'), đồng bộ Lịch SM, đăng tường/up chéo, kết bạn (Copilot lọc, không cào FB), chuẩn hoá profile nhiều nick. Test 44/44; chưa chạy thật với Copilot CLI và chưa đăng thật.
+- 2 tác vụ Claude smock-luong-1/2 VẪN đang bật, chờ người dùng quyết tắt.
+- Tab Tài khoản: SM07 đang ghi 'Hoạt động' (lịch 05/12 có SM07) dù 04/12 đã tạm ngắt → hỏi người dùng.

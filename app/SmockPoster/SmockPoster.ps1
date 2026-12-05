@@ -8,6 +8,7 @@ $script:AppDir = $PSScriptRoot
 . (Join-Path $PSScriptRoot 'src\Friends.ps1')
 . (Join-Path $PSScriptRoot 'src\UI.Friends.ps1')
 . (Join-Path $PSScriptRoot 'src\UI.ps1')
+. (Join-Path $PSScriptRoot 'src\Theme.ps1')
 . (Join-Path $PSScriptRoot 'src\UI.Content.ps1')
 . (Join-Path $PSScriptRoot 'src\UI.Kit.ps1')
 if (-not $UserDataDir) { $UserDataDir = Get-DefaultUserDataDir }

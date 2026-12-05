@@ -38,3 +38,5 @@ Chỉ đọc `Local State`. Tên Chrome gốc hoặc tên tự đặt chứa `di
 ## Mã nguồn / kiểm thử
 `src\`: Profiles, Tasks, Content, Friends, ProfileKit (logic) · UI*.ps1 (giao diện).
 `powershell -NoProfile -ExecutionPolicy Bypass -File tests\Test.ps1`
+
+Logo K-Global: `assets\` (icon, dải đầu trang, logo chìm), `src\Theme.ps1`. Lối tắt màn hình `SmockPoster.lnk`; chuyển thư mục app thì dùng `Start.cmd`.

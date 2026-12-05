@@ -243,6 +243,7 @@ function Start-SmockUI([string]$UserDataDir, [string]$DataDir, [string]$Screensh
         try { Update-Profiles; Update-Packages; Update-Kits; Update-Friends; Show-Status "Đã quét: $($ui.list.Count) hồ sơ hợp lệ."
             if (-not $Screenshot) { Sync-All } } catch { Show-Status $_.Exception.Message $true }
     }
+    Set-Branding $form $script:AppDir
     $form.Add_Shown($ready)
 
     if ($Screenshot) {   # chỉ dùng để kiểm tra bố cục: chụp 3 tab ở cỡ nhỏ và lớn rồi thoát

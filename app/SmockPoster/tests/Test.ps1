@@ -37,6 +37,20 @@ Ok ($before -eq (Get-FileHash "$ud\Local State").Hash) 'không ghi vào Local St
 Remove-Item "$ud\Default" -Recurse -Force
 Ok (-not (Resolve-UsableProfile 'Default' $ud $dd)) 'hồ sơ mất thư mục sau khi quét → chặn ngay trước khi chạy'
 
+"Edge và loại trừ hồ sơ"
+$ed = "$t\Edge"; New-Item -ItemType Directory -Force "$ed\Default", "$ed\Profile 2", "$ud\Default" | Out-Null   # Default Chrome đã bị xoá ở test trên
+[IO.File]::WriteAllText("$ed\Local State", '{"profile":{"info_cache":{"Default":{"name":"SM03"},"Profile 2":{"name":"edge DIE"}}}}', (New-Object Text.UTF8Encoding $false))
+$e = @(Get-ChromeProfiles $ud $dd $ed)
+$sm3 = $e | Where-Object { $_.Key -ceq 'edge:Default' }
+Ok ($sm3 -and $sm3.Browser -eq 'Edge' -and $sm3.Name -eq 'SM03' -and $sm3.Display -match 'Edge$') 'quét được hồ sơ Edge, định danh riêng'
+Ok (-not ($e | Where-Object { $_.Key -ceq 'edge:Profile 2' })) 'quy tắc die áp cho cả Edge'
+Ok (@($e | Where-Object { $_.Dir -eq 'Default' }).Count -eq 2) 'Default của Chrome và Edge cùng tồn tại'
+Set-ExcludedKeys @('edge:Default') $dd
+Ok (-not (Resolve-UsableProfile 'edge:Default' $ud $dd $ed) -and (Resolve-UsableProfile 'Default' $ud $dd $ed)) 'loại trừ đúng hồ sơ, chặn cả bước kiểm trước khi chạy'
+Ok ((@(Get-ChromeProfiles $ud $dd $ed -IncludeExcluded) | Where-Object { $_.Key -ceq 'edge:Default' }).Excluded) 'hộp thoại vẫn thấy hồ sơ đã loại để bật lại'
+Set-ExcludedKeys @() $dd
+Ok ([bool](Resolve-UsableProfile 'edge:Default' $ud $dd $ed)) 'bỏ loại trừ → dùng lại được'
+
 "Hàng đợi và chia sẻ"
 $pk = "$t\K999"; New-Item -ItemType Directory -Force "$pk\remake" | Out-Null
 Set-Content "$pk\caption.txt" 'goc' -Encoding utf8; Set-Content "$pk\caption-remake.txt" 'ban moi' -Encoding utf8; Set-Content "$pk\remake\01.jpg" 'x'

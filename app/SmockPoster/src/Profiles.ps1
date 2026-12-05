@@ -60,49 +60,75 @@ function Test-DieName([string[]]$Names) {
     $false
 }
 
-# Danh sách đã lọc. Mọi nơi (danh sách, chọn ngẫu nhiên, kiểm trước khi chạy) đều phải đi qua hàm này.
-function Get-ChromeProfiles([string]$UserDataDir = (Get-DefaultUserDataDir), [string]$DataDir = (Get-DefaultDataDir)) {
+function Get-DefaultEdgeDir { Join-Path $env:LOCALAPPDATA 'Microsoft\Edge\User Data' }
+
+# Đọc hồ sơ của 1 trình duyệt (chỉ đọc). Edge có định danh "edge:<thư mục>" để không trùng với Chrome.
+function Read-BrowserProfiles([string]$UserDataDir, [string]$Browser, [string]$Prefix) {
     $state = Join-Path $UserDataDir 'Local State'
-    if (-not (Test-Path -LiteralPath $state)) { throw "Không tìm thấy file Local State: $state" }
+    if (-not (Test-Path -LiteralPath $state)) { return }
     $json = ConvertFrom-JsonLoose (Read-TextShared $state)
     $cache = $null
     if ($json -and $json['profile']) { $cache = $json['profile']['info_cache'] }
-    if (-not $cache) { return @() }
+    if (-not $cache) { return }
+    foreach ($dir in @($cache.Keys)) {
+        if ($dir -in @('Guest Profile', 'System Profile') -or $dir -match '[\\/:]|^\.') { continue }
+        if (-not (Test-Path -LiteralPath (Join-Path $UserDataDir $dir) -PathType Container)) { continue }
+        $orig = [string]$cache[$dir]['name']; if (-not $orig) { $orig = $dir }
+        [pscustomobject]@{ Key = "$Prefix$dir"; Dir = $dir; Browser = $Browser; ChromeName = $orig }
+    }
+}
+
+# ---- Hồ sơ người dùng tự loại trừ (excluded.json: danh sách định danh) ----
+function Get-ExcludedKeys([string]$DataDir = (Get-DefaultDataDir)) { @(Read-Json (Join-Path $DataDir 'excluded.json') | ForEach-Object { $_ } | Where-Object { $_ }) }
+function Set-ExcludedKeys([string[]]$Keys, [string]$DataDir = (Get-DefaultDataDir)) { Save-Json (Join-Path $DataDir 'excluded.json') @($Keys | Where-Object { $_ }) }
+
+# Danh sách đã lọc (die + loại trừ). Mọi nơi (danh sách, chọn ngẫu nhiên, kiểm trước khi chạy) đều phải đi qua hàm này.
+# -IncludeExcluded chỉ dùng cho hộp thoại chọn hồ sơ loại trừ.
+function Get-ChromeProfiles([string]$UserDataDir = (Get-DefaultUserDataDir), [string]$DataDir = (Get-DefaultDataDir), [string]$EdgeDir, [switch]$IncludeExcluded) {
+    if (-not $PSBoundParameters.ContainsKey('EdgeDir')) { $EdgeDir = if ($UserDataDir -eq (Get-DefaultUserDataDir)) { Get-DefaultEdgeDir } else { '' } }
+    $raw = @(Read-BrowserProfiles $UserDataDir 'Chrome' '')
+    if ($EdgeDir) { $raw += @(Read-BrowserProfiles $EdgeDir 'Edge' 'edge:') }
+    if (-not (Test-Path -LiteralPath (Join-Path $UserDataDir 'Local State')) -and -not $raw.Count) { throw "Không tìm thấy file Local State: $(Join-Path $UserDataDir 'Local State')" }
     $custom = Get-CustomNames $DataDir
+    $excluded = Get-ExcludedKeys $DataDir
     $list = @()
-    foreach ($key in @($cache.Keys)) {
-        if ($key -in @('Guest Profile', 'System Profile') -or $key -match '[\\/]|^\.') { continue }
-        if (-not (Test-Path -LiteralPath (Join-Path $UserDataDir $key) -PathType Container)) { continue }
-        $orig = [string]$cache[$key]['name']; if (-not $orig) { $orig = $key }
-        $name = if ($custom.ContainsKey($key)) { $custom[$key] } else { $orig }
-        if (Test-DieName @($orig, $name)) { continue }
-        $list += [pscustomobject]@{ Key = $key; ChromeName = $orig; Name = $name; Display = $name }
+    foreach ($r in $raw) {
+        $name = if ($custom.ContainsKey($r.Key)) { $custom[$r.Key] } else { $r.ChromeName }
+        if (Test-DieName @($r.ChromeName, $name)) { continue }
+        $isOut = $excluded -ccontains $r.Key
+        if ($isOut -and -not $IncludeExcluded) { continue }
+        $list += [pscustomobject]@{ Key = $r.Key; Dir = $r.Dir; Browser = $r.Browser; ChromeName = $r.ChromeName; Name = $name; Display = $name; Excluded = $isOut }
     }
     foreach ($g in ($list | Group-Object { $_.Name.ToLowerInvariant() })) {
-        if ($g.Count -gt 1) { foreach ($p in $g.Group) { $p.Display = "$($p.Name) [$($p.Key)]" } }
+        if ($g.Count -gt 1) { foreach ($p in $g.Group) { $p.Display = "$($p.Name) [$($p.Dir)]" } }
     }
+    foreach ($p in $list) { if ($p.Browser -eq 'Edge') { $p.Display += ' · Edge' } }
     @($list | Sort-Object Name, Key)
 }
 
 # Kiểm ngay trước khi chạy tác vụ: quét lại từ đĩa, trả hồ sơ nếu còn hợp lệ, ngược lại $null
-function Resolve-UsableProfile([string]$Key, [string]$UserDataDir = (Get-DefaultUserDataDir), [string]$DataDir = (Get-DefaultDataDir)) {
-    Get-ChromeProfiles $UserDataDir $DataDir | Where-Object { $_.Key -ceq $Key } | Select-Object -First 1
+function Resolve-UsableProfile([string]$Key, [string]$UserDataDir = (Get-DefaultUserDataDir), [string]$DataDir = (Get-DefaultDataDir), [string]$EdgeDir) {
+    $a = @{}; if ($PSBoundParameters.ContainsKey('EdgeDir')) { $a.EdgeDir = $EdgeDir }
+    Get-ChromeProfiles $UserDataDir $DataDir @a | Where-Object { $_.Key -ceq $Key } | Select-Object -First 1
 }
 
-function Get-ChromePath {
+function Get-BrowserPath([string]$Browser = 'Chrome') {
+    $exe = if ($Browser -eq 'Edge') { 'msedge.exe' } else { 'chrome.exe' }
+    $sub = if ($Browser -eq 'Edge') { 'Microsoft\Edge\Application\msedge.exe' } else { 'Google\Chrome\Application\chrome.exe' }
     foreach ($root in 'HKCU:', 'HKLM:') {
-        $k = "$root\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe"
+        $k = "$root\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\$exe"
         if (Test-Path $k) { $p = (Get-ItemProperty $k).'(default)'; if ($p -and (Test-Path -LiteralPath $p)) { return $p } }
     }
     foreach ($b in $env:ProgramFiles, ${env:ProgramFiles(x86)}, $env:LOCALAPPDATA) {
-        if ($b) { $p = Join-Path $b 'Google\Chrome\Application\chrome.exe'; if (Test-Path -LiteralPath $p) { return $p } }
+        if ($b) { $p = Join-Path $b $sub; if (Test-Path -LiteralPath $p) { return $p } }
     }
     $null
 }
 
 function Open-InProfile([string]$Key, [string]$Url) {
-    if (-not (Resolve-UsableProfile $Key)) { throw "Hồ sơ '$Key' không còn hợp lệ (đã mất, đổi tên có 'die'…). Hãy bấm Quét hồ sơ." }
+    $p = Resolve-UsableProfile $Key
+    if (-not $p) { throw "Hồ sơ '$Key' không còn hợp lệ (đã mất, bị loại trừ, tên có 'die'…). Hãy bấm Quét hồ sơ." }
     if ($Url -notmatch '^https://([\w-]+\.)*facebook\.com(/|$)') { throw "Chỉ mở link https của facebook.com: $Url" }
-    $chrome = Get-ChromePath; if (-not $chrome) { throw 'Không tìm thấy chrome.exe' }
-    Start-Process -FilePath $chrome -ArgumentList "--profile-directory=`"$Key`"", "`"$($Url -replace '"','%22')`""
+    $exe = Get-BrowserPath $p.Browser; if (-not $exe) { throw "Không tìm thấy $($p.Browser)" }
+    Start-Process -FilePath $exe -ArgumentList "--profile-directory=`"$($p.Dir)`"", "`"$($Url -replace '"','%22')`""
 }

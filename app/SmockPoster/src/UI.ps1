@@ -114,7 +114,7 @@ function Start-SmockUI([string]$UserDataDir, [string]$DataDir, [string]$Screensh
 
     # --- trái: hồ sơ ---
     $left = New-Rows @('auto', '100', 'auto')
-    $left.Controls.Add((New-Label 'Hồ sơ Chrome'), 0, 0)
+    $left.Controls.Add((New-Label 'Hồ sơ Chrome / Edge'), 0, 0)
     $ui.profiles = New-Object Windows.Forms.ListBox; $ui.profiles.Dock = 'Fill'; $ui.profiles.IntegralHeight = $false; $ui.profiles.HorizontalScrollbar = $true
     $ui.profiles.Add_SelectedIndexChanged({ if (-not $ui.loading) { $p = Get-SelectedProfile; if ($p) { $ui.selectedKey = $p.Key; Update-Groups; Update-FriendInfo } } })
     $left.Controls.Add($ui.profiles, 0, 1)
@@ -128,6 +128,19 @@ function Start-SmockUI([string]$UserDataDir, [string]$DataDir, [string]$Screensh
             if ((Test-DieName @($n)) -and [Windows.Forms.MessageBox]::Show("Tên chứa 'die' sẽ làm hồ sơ bị loại khỏi danh sách (muốn lấy lại phải sửa profiles.json). Tiếp tục?", 'Cảnh báo', 'YesNo', 'Warning') -ne 'Yes') { return }
             Set-CustomName $p.Key $n $ui.data; Update-Profiles; Show-Status 'Đã lưu tên.' }),
         (New-Button 'Chọn ngẫu nhiên' { if (-not $ui.list.Count) { throw 'Không có hồ sơ hợp lệ.' }; $ui.profiles.SelectedIndex = Get-Random -Maximum $ui.list.Count }),
+        (New-Button 'Loại trừ hồ sơ…' {
+            $all = @(Get-ChromeProfiles $ui.userData $ui.data -IncludeExcluded)
+            $f = New-Object Windows.Forms.Form; $f.Text = 'Đánh dấu hồ sơ KHÔNG dùng'; $f.Size = '440,520'; $f.StartPosition = 'CenterParent'; $f.Font = $ui.form.Font; $f.Icon = $ui.form.Icon
+            $cl = New-Object Windows.Forms.CheckedListBox; $cl.Dock = 'Fill'; $cl.CheckOnClick = $true; $cl.IntegralHeight = $false; $cl.HorizontalScrollbar = $true
+            foreach ($p in $all) { $null = $cl.Items.Add($p.Display, [bool]$p.Excluded) }
+            $note = New-Object Windows.Forms.Label; $note.Dock = 'Top'; $note.Height = 44; $note.Padding = '6,6,6,0'; $note.Text = 'Tick = loại trừ. Bỏ tick = dùng lại. Dữ liệu trình duyệt không bị đụng tới.'
+            $ok = New-Object Windows.Forms.Button; $ok.Text = 'Lưu'; $ok.Dock = 'Bottom'; $ok.Height = 40; $ok.DialogResult = 'OK'
+            $f.Controls.Add($cl); $f.Controls.Add($note); $f.Controls.Add($ok); $f.AcceptButton = $ok
+            if ($f.ShowDialog() -eq 'OK') {
+                $shown = @($all.Key); $keys = @(Get-ExcludedKeys $ui.data | Where-Object { $shown -cnotcontains $_ })   # giữ mục đang không hiện (vd hồ sơ tạm mất)
+                foreach ($i in $cl.CheckedIndices) { $keys += $all[$i].Key }
+                Set-ExcludedKeys $keys $ui.data; Update-Profiles; Show-Status "Đang dùng $($ui.list.Count) hồ sơ, loại trừ $(@($cl.CheckedIndices).Count)." }
+            $f.Dispose() }),
         (New-Button 'Mở Facebook' { $p = Need-Profile; Open-InProfile $p.Key 'https://www.facebook.com/me'; Show-Status "Đã mở Facebook bằng $($p.Display)." })
     ))
     $left.Controls.Add($bar, 0, 2)
